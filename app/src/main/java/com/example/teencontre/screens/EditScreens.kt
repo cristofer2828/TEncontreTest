@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.teencontre.data.local.DatabaseHelper
 import com.example.teencontre.data.model.MascotasAdopcionModel
-import com.example.teencontre.data.model.MascotasEncontradasModel
+import com.example.teencontre.data.model.AvistamientoModel
 import com.example.teencontre.data.model.MascotasPerdidasModel
 import com.example.teencontre.data.remote.RetrofitClient
 import com.example.teencontre.sharedprefs.PreferenceManager
@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,7 +50,11 @@ fun EditPerdidoScreen(idMascota: Int, onBack: () -> Unit) {
     var contacto by remember { mutableStateOf("") }
     var telefono by remember { mutableStateOf("") }
     var correo by remember { mutableStateOf("") }
+    var estado by remember { mutableStateOf("Perdido") }
     var fotoBytes by remember { mutableStateOf<ByteArray?>(null) }
+
+    // Estado pendiente de confirmar en el diálogo ("Perdido" o "Encontrado")
+    var estadoPendiente by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(idMascota) {
         withContext(Dispatchers.IO) {
@@ -59,20 +64,84 @@ fun EditPerdidoScreen(idMascota: Int, onBack: () -> Unit) {
                 arrayOf(idMascota.toString())
             )
             if (cursor.moveToFirst()) {
-                nombreM = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_NOMBRE))
-                especie = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_ESPECIE))
-                genero = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_GENERO))
-                raza = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_RAZA))
-                fecha = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_FECHA))
-                lugar = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_LUGAR))
-                descripcion = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_DESCRIPCION))
-                contacto = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_CONTACTO))
-                telefono = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_TELEFONO))
-                correo = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_CORREO))
+                nombreM = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_NOMBRE)) ?: ""
+                especie = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_ESPECIE)) ?: ""
+                genero = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_GENERO)) ?: ""
+                raza = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_RAZA)) ?: ""
+                fecha = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_FECHA)) ?: ""
+                lugar = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_LUGAR)) ?: ""
+                descripcion = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_DESCRIPCION)) ?: ""
+                contacto = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_CONTACTO)) ?: ""
+                telefono = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_TELEFONO)) ?: ""
+                correo = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_CORREO)) ?: ""
                 fotoBytes = cursor.getBlob(cursor.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_FOTO))
+
+                val estadoIdx = cursor.getColumnIndex(DatabaseHelper.PERDIDO_ESTADO)
+                val estadoLeido = if (estadoIdx >= 0) cursor.getString(estadoIdx) else null
+                estado = if (estadoLeido.equals("Encontrado", ignoreCase = true)) {
+                    "Encontrado"
+                } else {
+                    "Perdido"
+                }
             }
             cursor.close()
         }
+    }
+
+    // Diálogo de confirmación bidireccional (Perdido <-> Encontrado)
+    estadoPendiente?.let { nuevoEstado ->
+        val esMarcarEncontrado = nuevoEstado.equals("Encontrado", ignoreCase = true)
+        val tituloDialogo = if (esMarcarEncontrado) {
+            "¿Marcar como encontrado?"
+        } else {
+            "¿Marcar como perdido nuevamente?"
+        }
+        val mensajeDialogo = if (esMarcarEncontrado) {
+            "Se actualizará el estado de la mascota a Encontrado al guardar los cambios."
+        } else {
+            "Se reactivará la búsqueda marcando el estado de la mascota como Perdido al guardar los cambios."
+        }
+        val colorConfirmar = if (esMarcarEncontrado) Color(0xFF2E7D32) else Color(0xFF7C4DFF)
+
+        AlertDialog(
+            onDismissRequest = { estadoPendiente = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = tituloDialogo,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = mensajeDialogo,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        estado = nuevoEstado
+                        estadoPendiente = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colorConfirmar,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Confirmar", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { estadoPendiente = null }) {
+                    Text(
+                        text = "Cancelar",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -94,6 +163,62 @@ fun EditPerdidoScreen(idMascota: Int, onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Selector de estado: Perdido vs Encontrado (con confirmación en ambos sentidos)
+            item {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Estado de la mascota",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val esPerdido = estado.equals("Perdido", ignoreCase = true)
+                        val esEncontrado = estado.equals("Encontrado", ignoreCase = true)
+
+                        OutlinedButton(
+                            onClick = {
+                                if (!esPerdido) {
+                                    estadoPendiente = "Perdido"
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (esPerdido) Color(0xFF7C4DFF).copy(alpha = 0.15f) else Color.Transparent,
+                                contentColor = if (esPerdido) Color(0xFF7C4DFF) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        ) {
+                            Text("Perdido", fontWeight = FontWeight.Bold)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                if (!esEncontrado) {
+                                    estadoPendiente = "Encontrado"
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (esEncontrado) Color(0xFF2E7D32).copy(alpha = 0.15f) else Color.Transparent,
+                                contentColor = if (esEncontrado) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        ) {
+                            Text("Encontrado", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
             item { OutlinedTextField(value = nombreM, onValueChange = { nombreM = it }, label = { Text("Nombre de la mascota") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) }
             item { OutlinedTextField(value = especie, onValueChange = { especie = it }, label = { Text("Especie") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), enabled = false) }
             item { OutlinedTextField(value = genero, onValueChange = { genero = it }, label = { Text("Género") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), enabled = false) }
@@ -104,11 +229,11 @@ fun EditPerdidoScreen(idMascota: Int, onBack: () -> Unit) {
             item { OutlinedTextField(value = telefono, onValueChange = { telefono = it }, label = { Text("Teléfono") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), enabled = false) }
             item { OutlinedTextField(value = correo, onValueChange = { correo = it }, label = { Text("Correo Electrónico") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), enabled = false) }
             item { OutlinedTextField(value = descripcion, onValueChange = { descripcion = it }, label = { Text("Descripción larga / Señas") }, modifier = Modifier.fillMaxWidth().height(100.dp), shape = RoundedCornerShape(12.dp)) }
+
             item {
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = {
-
                         if (!hayInternet(context)) {
                             Toast.makeText(
                                 context,
@@ -134,15 +259,14 @@ fun EditPerdidoScreen(idMascota: Int, onBack: () -> Unit) {
                             descripcion = descripcion,
                             contacto = contacto,
                             telefono = telefono,
-                            correo = correo
+                            correo = correo,
+                            estado = estado
                         )
 
                         coroutineScope.launch(Dispatchers.IO) {
-
                             try {
                                 Log.d("EDITAR", "Enviando datos a Azure")
-                                Log.d("EDITAR", "ID enviado = ${updatedMascota.id}")
-                                Log.d("EDITAR", "Nombre = ${updatedMascota.nombreM}")
+                                Log.d("EDITAR", "ID enviado = ${updatedMascota.id}, Estado = ${updatedMascota.estado}")
                                 val response = RetrofitClient.instance.editarPerdido(updatedMascota)
 
                                 Log.d("EDITAR", "Código: ${response.code()}")
@@ -150,19 +274,15 @@ fun EditPerdidoScreen(idMascota: Int, onBack: () -> Unit) {
                                 Log.d("EDITAR", "ErrorBody: ${response.errorBody()?.string()}")
 
                                 withContext(Dispatchers.Main) {
-
-                                    if (response.isSuccessful) {
-
+                                    if (response.isSuccessful && response.body()?.success != false) {
+                                        dbHelper.updateEstadoPerdido(idMascota, estado)
                                         Toast.makeText(
                                             context,
                                             "Guardado con éxito",
                                             Toast.LENGTH_SHORT
                                         ).show()
-
-                                        onBack() // volver al Profile
-
+                                        onBack()
                                     } else {
-
                                         Toast.makeText(
                                             context,
                                             "Error al guardar los cambios",
@@ -170,9 +290,15 @@ fun EditPerdidoScreen(idMascota: Int, onBack: () -> Unit) {
                                         ).show()
                                     }
                                 }
-
                             } catch (e: Exception) {
                                 Log.e("EDITAR", "EXCEPCION: ${e.message}", e)
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(
+                                        context,
+                                        "Error de conexión al guardar",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
                             }
                         }
                     },
@@ -197,11 +323,11 @@ fun EditPerdidoScreen(idMascota: Int, onBack: () -> Unit) {
 }
 
 // ============================================================================
-// 2. PANTALLA: EDITAR MASCOTA ENCONTRADA
+// 2. PANTALLA: EDITAR MASCOTA Avistamiento
 // ============================================================================
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditEncontradaScreen(idMascota: Int, onBack: () -> Unit) {
+fun EditAvistamientoScreen(idMascota: Int, onBack: () -> Unit) {
     val context = LocalContext.current
     val dbHelper = remember { DatabaseHelper(context) }
     val coroutineScope = rememberCoroutineScope()
@@ -224,14 +350,14 @@ fun EditEncontradaScreen(idMascota: Int, onBack: () -> Unit) {
                 arrayOf(idMascota.toString())
             )
             if (cursor.moveToFirst()) {
-                especie = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_ESPECIE))
-                genero = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_GENERO))
-                fecha = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_FECHA))
-                lugar = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_LUGAR))
-                descripcion = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_DESCRIPCION))
-                contacto = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_CONTACTO))
-                telefono = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_TELEFONO))
-                correo = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_CORREO))
+                especie = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_ESPECIE)) ?: ""
+                genero = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_GENERO)) ?: ""
+                fecha = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_FECHA)) ?: ""
+                lugar = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_LUGAR)) ?: ""
+                descripcion = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_DESCRIPCION)) ?: ""
+                contacto = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_CONTACTO)) ?: ""
+                telefono = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_TELEFONO)) ?: ""
+                correo = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_CORREO)) ?: ""
                 fotoBytes = cursor.getBlob(cursor.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_FOTO))
             }
             cursor.close()
@@ -241,10 +367,13 @@ fun EditEncontradaScreen(idMascota: Int, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Editar Reporte Encontrado", fontWeight = FontWeight.Bold) },
+                title = { Text("Editar Reporte Avistamiento", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Volver")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver"
+                        )
                     }
                 }
             )
@@ -257,19 +386,93 @@ fun EditEncontradaScreen(idMascota: Int, onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { OutlinedTextField(value = especie, onValueChange = { especie = it }, label = { Text("Especie (Perro, gato, etc.)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), enabled = false) }
-            item { OutlinedTextField(value = genero, onValueChange = { genero = it }, label = { Text("Género") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), enabled = false) }
-            item { OutlinedTextField(value = fecha, onValueChange = { fecha = it }, label = { Text("Fecha y hora del hallazgo") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), enabled = false) }
-            item { OutlinedTextField(value = lugar, onValueChange = { lugar = it }, label = { Text("Lugar donde se encontró") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), enabled = false) }
-            item { OutlinedTextField(value = contacto, onValueChange = { contacto = it }, label = { Text("Persona de Contacto") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), enabled = false) }
-            item { OutlinedTextField(value = telefono, onValueChange = { telefono = it }, label = { Text("Teléfono") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), enabled = false) }
-            item { OutlinedTextField(value = correo, onValueChange = { correo = it }, label = { Text("Correo Electrónico") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), enabled = false) }
-            item { OutlinedTextField(value = descripcion, onValueChange = { descripcion = it }, label = { Text("Descripción o situación del animal") }, modifier = Modifier.fillMaxWidth().height(100.dp), shape = RoundedCornerShape(12.dp)) }
+            item {
+                OutlinedTextField(
+                    value = especie,
+                    onValueChange = { especie = it },
+                    label = { Text("Especie (Perro, gato, etc.)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = false
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = genero,
+                    onValueChange = { genero = it },
+                    label = { Text("Género") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = false
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = fecha,
+                    onValueChange = { fecha = it },
+                    label = { Text("Fecha y hora del avistamiento") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = false
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = lugar,
+                    onValueChange = { lugar = it },
+                    label = { Text("Lugar del avistamiento") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = false
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = contacto,
+                    onValueChange = { contacto = it },
+                    label = { Text("Persona de Contacto") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = false
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = telefono,
+                    onValueChange = { telefono = it },
+                    label = { Text("Teléfono") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = false
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = correo,
+                    onValueChange = { correo = it },
+                    label = { Text("Correo Electrónico") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = false
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = descripcion,
+                    onValueChange = { descripcion = it },
+                    label = { Text("Descripción o situación del avistamiento") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(100.dp),
+                    shape = RoundedCornerShape(12.dp)
+                )
+            }
             item {
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = {
-
                         if (!hayInternet(context)) {
                             Toast.makeText(
                                 context,
@@ -282,7 +485,7 @@ fun EditEncontradaScreen(idMascota: Int, onBack: () -> Unit) {
                         val prefs = PreferenceManager(context)
                         val usuario = prefs.getLoggedUser()
 
-                        val updatedMascota = MascotasEncontradasModel(
+                        val updatedMascota = AvistamientoModel(
                             id = idMascota,
                             idUsuario = usuario?.id ?: 0,
                             especie = especie,
@@ -299,48 +502,30 @@ fun EditEncontradaScreen(idMascota: Int, onBack: () -> Unit) {
                         )
 
                         coroutineScope.launch(Dispatchers.IO) {
-
                             try {
-
-                                val response =
-                                    RetrofitClient.instance.editarEncontrado(updatedMascota)
+                                val response = RetrofitClient.instance.editarAvistamiento(updatedMascota)
 
                                 withContext(Dispatchers.Main) {
-
-                                    if (response.isSuccessful) {
-
+                                    if (response.isSuccessful && response.body()?.success != false) {
                                         Toast.makeText(
                                             context,
-                                            "Publicación actualizada correctamente",
+                                            "Avistamiento actualizado correctamente",
                                             Toast.LENGTH_SHORT
                                         ).show()
-
                                         onBack()
-
                                     } else {
-
-                                        Log.e(
-                                            "AZURE",
-                                            "Error HTTP: ${response.code()}"
-                                        )
-
+                                        val msg = response.body()?.message ?: "Error del servidor (${response.code()})"
+                                        Log.e("AZURE", "Error al editar avistamiento: $msg")
                                         Toast.makeText(
                                             context,
-                                            "Error del servidor",
+                                            msg,
                                             Toast.LENGTH_LONG
                                         ).show()
                                     }
                                 }
-
                             } catch (e: Exception) {
-
-                                Log.e(
-                                    "AZURE",
-                                    "Error: ${e.message}"
-                                )
-
+                                Log.e("AZURE", "Error: ${e.message}", e)
                                 withContext(Dispatchers.Main) {
-
                                     Toast.makeText(
                                         context,
                                         "Error de conexión",
@@ -350,17 +535,23 @@ fun EditEncontradaScreen(idMascota: Int, onBack: () -> Unit) {
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C4DFF)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF6C00)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Actualizar Publicación", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Actualizar Avistamiento",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
     }
 }
-
 // ============================================================================
 // 3. PANTALLA: EDITAR ANUNCIO DE ADOPCIÓN
 // ============================================================================

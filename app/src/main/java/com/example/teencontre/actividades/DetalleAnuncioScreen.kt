@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -15,6 +14,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,8 +30,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.example.teencontre.data.model.Comentario
 import com.example.teencontre.data.remote.RetrofitClient
-import com.example.teencontre.viewmodel.PublicacionSeleccionadaViewModel
 import com.example.teencontre.sharedprefs.PreferenceManager
+import com.example.teencontre.viewmodel.PublicacionSeleccionadaViewModel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -51,11 +51,29 @@ fun DetalleAnuncioScreen(
     val nombreUsuarioReal = prefs.getUserName() ?: "Usuario Anónimo"
     val scope = rememberCoroutineScope()
 
-    val tieneNombre = !publicacion?.nombreMascota.isNullOrBlank()
-
     val listaComentarios = remember { mutableStateListOf<Comentario>() }
     var nuevoComentarioTexto by remember { mutableStateOf("") }
     var cargandoComentarios by remember { mutableStateOf(true) }
+
+    val tieneNombre = !publicacion?.nombreMascota.isNullOrBlank()
+    val tipoUpper = publicacion?.tipo?.trim()?.uppercase()?.replace("Ó", "O") ?: "PUBLICACIÓN"
+    val estadoUpper = publicacion?.estado?.trim()?.uppercase()?.replace("Ó", "O") ?: ""
+
+    val categoriaVisual = when {
+        tipoUpper == "ADOPCION" -> "ADOPCION"
+        tipoUpper == "AVISTAMIENTO" -> "AVISTAMIENTO"
+        estadoUpper == "ENCONTRADO" || tipoUpper in listOf("ENCONTRADO", "ENCONTRADA") -> "ENCONTRADO"
+        estadoUpper == "PERDIDO" || tipoUpper in listOf("PERDIDO", "PERDIDA") -> "PERDIDO"
+        else -> tipoUpper
+    }
+
+    val etiquetaChip = when (categoriaVisual) {
+        "ADOPCION" -> "Adopción"
+        "AVISTAMIENTO" -> "Avistamiento"
+        "ENCONTRADO" -> "Encontrado"
+        "PERDIDO" -> "Perdido"
+        else -> publicacion?.tipo ?: "PUBLICACIÓN"
+    }
 
     LaunchedEffect(publicacion) {
         if (publicacion != null) {
@@ -63,7 +81,7 @@ fun DetalleAnuncioScreen(
                 cargandoComentarios = true
                 val response = RetrofitClient.instance.obtenerComentarios(
                     idPublicacion = publicacion.id ?: 0,
-                    tipoPublicacion = publicacion.tipo ?: "PERDIDA"
+                    tipoPublicacion = publicacion.tipo ?: categoriaVisual
                 )
                 if (response.isSuccessful) {
                     val comentarios = response.body() ?: emptyList()
@@ -87,11 +105,6 @@ fun DetalleAnuncioScreen(
         return
     }
 
-    val tipoUpper = publicacion.tipo?.uppercase()
-        ?.trim()
-        ?.replace("Ó", "O") ?: "PUBLICACIÓN"
-
-    // Función ultra-resistente que procesa el Any? dinámicamente convirtiéndolo a String
     fun formatearSalud(valor: Any?): String {
         if (valor == null) return "No especificado"
         return when (valor.toString().trim().lowercase()) {
@@ -137,7 +150,7 @@ fun DetalleAnuncioScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            // --- Cabecera con Nombre y Tipo ---
+            // --- Cabecera con Nombre y Estado/Tipo ---
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -148,7 +161,11 @@ fun DetalleAnuncioScreen(
                         text = if (tieneNombre) {
                             publicacion.nombreMascota!!
                         } else {
-                            if (tipoUpper == "ADOPCION") "Mascota en Adopción" else (publicacion.especie ?: "Mascota")
+                            when (categoriaVisual) {
+                                "ADOPCION" -> "Mascota en Adopción"
+                                "AVISTAMIENTO" -> "Avistamiento de ${publicacion.especie ?: "Mascota"}"
+                                else -> publicacion.especie ?: "Mascota"
+                            }
                         },
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
@@ -165,16 +182,19 @@ fun DetalleAnuncioScreen(
                     }
                 }
 
-                val (chipTextColor, chipBgColor) = when (tipoUpper) {
+                Spacer(modifier = Modifier.width(8.dp))
+
+                val (chipTextColor, chipBgColor) = when (categoriaVisual) {
                     "ADOPCION" -> Pair(Color(0xFF0288D1), Color(0xFFE1F5FE))
-                    "PERDIDA" -> Pair(Color(0xFF7B1FA2), Color(0xFFF3E5F5))
-                    "ENCONTRADO", "ENCONTRADA" -> Pair(Color(0xFF2E7D32), Color(0xFFE8F5E9))
+                    "PERDIDO" -> Pair(Color(0xFF7B1FA2), Color(0xFFF3E5F5))
+                    "ENCONTRADO" -> Pair(Color(0xFF2E7D32), Color(0xFFE8F5E9))
+                    "AVISTAMIENTO" -> Pair(Color(0xFFEF6C00), Color(0xFFFFF3E0))
                     else -> Pair(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
                 }
 
                 AssistChip(
                     onClick = { },
-                    label = { Text(publicacion.tipo ?: "PUBLICACIÓN", fontWeight = FontWeight.Bold) },
+                    label = { Text(etiquetaChip, fontWeight = FontWeight.Bold) },
                     colors = AssistChipDefaults.assistChipColors(
                         labelColor = chipTextColor,
                         containerColor = chipBgColor
@@ -207,6 +227,7 @@ fun DetalleAnuncioScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DatoItem(icon = Icons.Default.Info, label = "Estado / Tipo", value = etiquetaChip)
                     DatoItem(icon = Icons.Default.Pets, label = "Especie", value = publicacion.especie ?: "No especificada")
                     DatoItem(icon = Icons.Default.Info, label = "Género", value = publicacion.genero ?: "No especificado")
                     publicacion.raza?.let { DatoItem(icon = Icons.Default.Pets, label = "Raza", value = it) }
@@ -236,10 +257,8 @@ fun DetalleAnuncioScreen(
                 }
             }
 
-            // ====================================================================
-            // SECCIÓN ADOPCIÓN (Lee dinámicamente los campos Any? mapeados de SQL)
-            // ====================================================================
-            if (tipoUpper == "ADOPCION") {
+            // --- Sección Adopción ---
+            if (categoriaVisual == "ADOPCION") {
                 Spacer(modifier = Modifier.height(20.dp))
                 Text("Salud y Estado", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
@@ -275,7 +294,7 @@ fun DetalleAnuncioScreen(
             }
 
             // --- Botón de Mapa ---
-            if (tipoUpper == "PERDIDO" || tipoUpper == "ENCONTRADO" || tipoUpper == "ENCONTRADA") {
+            if (categoriaVisual in listOf("PERDIDO", "ENCONTRADO", "AVISTAMIENTO")) {
                 if (!publicacion.lugar.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(24.dp))
                     Button(
@@ -339,7 +358,7 @@ fun DetalleAnuncioScreen(
                                 try {
                                     val comentarioDto = Comentario(
                                         id_publicacion = publicacion.id ?: 0,
-                                        tipo_publicacion = publicacion.tipo ?: "PERDIDA",
+                                        tipo_publicacion = publicacion.tipo ?: categoriaVisual,
                                         nombre_usuario = nombreUsuarioReal,
                                         mensaje = comentarioEnviado,
                                         tiempo = horaPeru

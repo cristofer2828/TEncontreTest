@@ -48,16 +48,16 @@ import androidx.compose.runtime.remember
 import com.example.teencontre.data.local.DatabaseHelper
 import com.example.teencontre.data.model.BaseUser
 import com.example.teencontre.data.model.MascotasAdopcionModel
-import com.example.teencontre.data.model.MascotasEncontradasModel
+import com.example.teencontre.data.model.AvistamientoModel
 import com.example.teencontre.data.model.MascotasPerdidasModel
 import com.example.teencontre.data.model.Organizacion
 import com.example.teencontre.data.model.Usuario
 import com.example.teencontre.data.remote.RetrofitClient
 import com.example.teencontre.screens.EditPerdidoScreen
-import com.example.teencontre.screens.EditEncontradaScreen
+import com.example.teencontre.screens.EditAvistamientoScreen
 import com.example.teencontre.screens.EditAdopcionScreen
 import com.example.teencontre.screens.WizardMascotaPerdida
-import com.example.teencontre.screens.WizardEncontreAnuncio
+import com.example.teencontre.screens.WizardAvistamientoAnuncio
 import com.example.teencontre.screens.WizardCrearAdopcion
 import com.example.teencontre.viewmodel.UserViewModel
 import android.util.Log
@@ -126,14 +126,13 @@ class MainActivity : ComponentActivity() {
                     "wizard", "profile", "encuentranos", "mapa" -> {
                         currentScreen = "selector"
                     }
-                    "editar_perdido", "editar_encontrada", "editar_adopcion", "settings" -> {
+                    "editar_perdido", "editar_avistamiento", "editar_adopcion", "settings", "adoptados" -> {
                         currentScreen = "profile"
                     }
                     "detalle_anuncio" -> {
                         currentScreen = "encuentranos"
                     }
                     else -> {
-                        // Por seguridad, si cae en otra pantalla secundaria vuelve al menú principal
                         currentScreen = "selector"
                     }
                 }
@@ -172,7 +171,7 @@ class MainActivity : ComponentActivity() {
                             "wizard" -> {
                                 when (wizardMode) {
                                     "perdi" -> WizardMascotaPerdida(onBackToSelector = { currentScreen = "selector" })
-                                    "encontre" -> WizardEncontreAnuncio(onBackToSelector = { currentScreen = "selector" })
+                                    "encontre", "avistamiento" -> WizardAvistamientoAnuncio(onBackToSelector = { currentScreen = "selector" })
                                     "adopcion" -> WizardCrearAdopcion(onBackToSelector = { currentScreen = "selector" })
                                 }
                             }
@@ -189,9 +188,13 @@ class MainActivity : ComponentActivity() {
                                             selectedMascotaId = route.substringAfter("editar_perdido/").toIntOrNull() ?: 0
                                             currentScreen = "editar_perdido"
                                         }
+                                        route.startsWith("editar_avistamiento/") -> {
+                                            selectedMascotaId = route.substringAfter("editar_avistamiento/").toIntOrNull() ?: 0
+                                            currentScreen = "editar_avistamiento"
+                                        }
                                         route.startsWith("editar_encontrada/") -> {
                                             selectedMascotaId = route.substringAfter("editar_encontrada/").toIntOrNull() ?: 0
-                                            currentScreen = "editar_encontrada"
+                                            currentScreen = "editar_avistamiento"
                                         }
                                         route.startsWith("editar_adopcion/") -> {
                                             selectedMascotaId = route.substringAfter("editar_adopcion/").toIntOrNull() ?: 0
@@ -204,9 +207,18 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             )
-                            "editar_perdido" -> EditPerdidoScreen(idMascota = selectedMascotaId, onBack = { currentScreen = "profile" })
-                            "editar_encontrada" -> EditEncontradaScreen(idMascota = selectedMascotaId, onBack = { currentScreen = "profile" })
-                            "editar_adopcion" -> EditAdopcionScreen(idMascota = selectedMascotaId, onBack = { currentScreen = "profile" })
+                            "editar_perdido" -> EditPerdidoScreen(
+                                idMascota = selectedMascotaId,
+                                onBack = { currentScreen = "profile" }
+                            )
+                            "editar_avistamiento" -> EditAvistamientoScreen(
+                                idMascota = selectedMascotaId,
+                                onBack = { currentScreen = "profile" }
+                            )
+                            "editar_adopcion" -> EditAdopcionScreen(
+                                idMascota = selectedMascotaId,
+                                onBack = { currentScreen = "profile" }
+                            )
                             "settings" -> SettingsScreen(
                                 isDarkMode = isDarkMode,
                                 onDarkModeChange = { isChecked ->
@@ -223,21 +235,22 @@ class MainActivity : ComponentActivity() {
                                     prefs.clearSession()
                                     currentScreen = "login"
                                 }
-                            )"adoptados" -> AdoptadosScreen(
-                            prefs = prefs,
-                            onBack = {
-                                currentScreen = "profile"
-                            },
-                            onNavigate = { route ->
-                                when {
-                                    route.startsWith("editar_adopcion/") -> {
-                                        selectedMascotaId =
-                                            route.substringAfter("editar_adopcion/").toIntOrNull() ?: 0
-                                        currentScreen = "editar_adopcion"
+                            )
+                            "adoptados" -> AdoptadosScreen(
+                                prefs = prefs,
+                                onBack = {
+                                    currentScreen = "profile"
+                                },
+                                onNavigate = { route ->
+                                    when {
+                                        route.startsWith("editar_adopcion/") -> {
+                                            selectedMascotaId =
+                                                route.substringAfter("editar_adopcion/").toIntOrNull() ?: 0
+                                            currentScreen = "editar_adopcion"
+                                        }
                                     }
                                 }
-                            }
-                        )
+                            )
                             "encuentranos" -> EncuentranosScreen(
                                 onProfileClick = { currentScreen = "profile" },
                                 onPublishClick = { currentScreen = "selector" },
@@ -261,7 +274,6 @@ class MainActivity : ComponentActivity() {
                                 content = textoTerminosUsuario,
                                 onBack = { currentScreen = "register" }
                             )
-
                             "terms_ons" -> TermsFrame(
                                 title = "Términos para Organizaciones",
                                 content = textoTerminosONS,
@@ -914,8 +926,11 @@ fun CreateAnnouncementScreen(
     onNavigate: (String) -> Unit
 ) {
     val primaryPurple = MaterialTheme.colorScheme.primary
+    val avistamientoOrange = Color(0xFFEF6C00)
+    val adopcionBlue = Color(0xFF0288D1)
+    val verificadoGreen = Color(0xFF2E7D32)
+
     var showDialog by remember { mutableStateOf(false) }
-// Guarda la ruta de la pantalla que se está mostrando actualmente
     val context = LocalContext.current
 
     val prefs = remember {
@@ -962,7 +977,6 @@ fun CreateAnnouncementScreen(
                 Spacer(modifier = Modifier.height(30.dp))
 
                 if (usuario is Organizacion) {
-
                     Text(
                         text =
                             if (usuario.esVerificada)
@@ -971,9 +985,9 @@ fun CreateAnnouncementScreen(
                                 "⏳ Organización pendiente de verificación",
                         color =
                             if (usuario.esVerificada)
-                                Color(0xFF4CAF50)
+                                verificadoGreen
                             else
-                                Color.Red,
+                                MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.Bold
                     )
 
@@ -981,72 +995,68 @@ fun CreateAnnouncementScreen(
                 }
 
                 Text(
-                        "¿Qué ha pasado?",
+                    text = "¿Qué ha pasado?",
                     fontSize = 16.sp,
                     color = MaterialTheme.colorScheme.onBackground
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // BOTÓN: PERDÍ A MI MASCOTA
+                // BOTÓN: PERDÍ A MI MASCOTA (Búsqueda activa)
                 Button(
                     onClick = onPerdiClick,
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = primaryPurple)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryPurple,
+                        contentColor = Color.White
+                    )
                 ) {
-                    Text("Perdí a mi mascota.", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Perdí a mi mascota", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // BOTÓN: ENCONTRÉ A MI MASCOTA
-                OutlinedButton(
+                // BOTÓN: REPORTAR AVISTAMIENTO (Reporte en zona / alerta comunitaria)
+                Button(
                     onClick = onEncontreClick,
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color(0xFF4CAF50), // Fondo verde
-                        contentColor = Color.White           // Texto blanco
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = avistamientoOrange,
+                        contentColor = Color.White
                     )
                 ) {
-                    Text("Encontré mascota",
+                    Text(
+                        text = "Reportar avistamiento",
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold)
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // BOTÓN: ADOPCIÓN (Bloqueado/mediantesharepref)
-                // Solo mostrar a organizaciones verificadas
+                // BOTÓN: ADOPCIÓN (Solo para organizaciones verificadas)
                 if (puedePublicarAdopcion) {
-
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Button(
                         onClick = {
                             onAdopcionClick()
                         },
-
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp),
-
                         shape = RoundedCornerShape(12.dp),
-
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF03A9F4),
+                            containerColor = adopcionBlue,
                             contentColor = Color.White
                         )
                     ) {
-
                         Text(
                             text = "Adopción",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-
                 }
             }
         }
@@ -1216,7 +1226,7 @@ fun ProfileScreen(
     val idUserActual = usuarioLogueado?.id ?: 0
 
     var listaPerdidos by remember { mutableStateOf<List<MascotasPerdidasModel>>(emptyList()) }
-    var listaEncontrados by remember { mutableStateOf<List<MascotasEncontradasModel>>(emptyList()) }
+    var listaEncontrados by remember { mutableStateOf<List<AvistamientoModel>>(emptyList()) }
     var listaAdopciones by remember { mutableStateOf<List<MascotasAdopcionModel>>(emptyList()) }
 
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -1240,6 +1250,7 @@ fun ProfileScreen(
     }
 
     cursor.close()
+
     LaunchedEffect(refreshTrigger) {
         withContext(Dispatchers.IO) {
             try {
@@ -1253,267 +1264,243 @@ fun ProfileScreen(
                 perdidosOnline.forEach {
                     Log.d(
                         "AZURE_DEBUG",
-                        "ID=${it.id}, Usuario=${it.idUsuario}, Nombre=${it.nombreM}"
+                        "ID=${it.id}, Usuario=${it.idUsuario}, Nombre=${it.nombreM}, Estado=${it.estado}"
                     )
                 }
 
-                Log.d("PROBANDO_RED", "Llamando a Encontrados de Azure...")
+                Log.d("PROBANDO_RED", "Llamando a Avistamientos de Azure...")
                 val responseEncontrados = apiService.getEncontradosUsuario(idUser)
-                val encontradosOnline = if (responseEncontrados.isSuccessful) {
+                val encontradosOnline: List<AvistamientoModel> = if (responseEncontrados.isSuccessful) {
                     responseEncontrados.body() ?: emptyList()
                 } else emptyList()
 
                 Log.d("PROBANDO_RED", "Llamando a Adopciones usando obtener_adopciones_usuario.php...")
-
                 val responseAdopcion = apiService.obtenerAdopcionesPorUsuario(idUser)
-
                 val adopcionesOnline = if (responseAdopcion.isSuccessful) {
-                    // responseAdopcion.body() ya contiene directamente la List<MascotasAdopcionModel>
                     responseAdopcion.body() ?: emptyList()
-
                 } else {
                     Log.e("PROBANDO_RED", "Error en respuesta de adopciones: ${responseAdopcion.code()}")
                     emptyList()
                 }
 
-                // Actualizar UI de inmediato con lo que viene de la red remota de Azure
                 withContext(Dispatchers.Main) {
                     listaPerdidos = perdidosOnline
                     listaEncontrados = encontradosOnline
                     listaAdopciones = adopcionesOnline
                 }
-                val db = dbHelper.writableDatabase
-                db.transaction {
-                    try {
-                        // Sincronizar Caché de Perdidos
-                        delete(
+
+                val dbWritable = dbHelper.writableDatabase
+                dbWritable.beginTransaction()
+                try {
+                    // Sincronizar Caché de Perdidos
+                    dbWritable.delete(
+                        DatabaseHelper.TABLE_PERDIDOS,
+                        "${DatabaseHelper.PERDIDO_USER_ID} = ?",
+                        arrayOf(idUserActual.toString())
+                    )
+                    perdidosOnline.forEach { mascota ->
+                        val values = ContentValues().apply {
+                            put(DatabaseHelper.PERDIDO_ID, mascota.id)
+                            put(DatabaseHelper.PERDIDO_USER_ID, mascota.idUsuario)
+                            put(DatabaseHelper.PERDIDO_NOMBRE, mascota.nombreM)
+                            put(DatabaseHelper.PERDIDO_ESPECIE, mascota.especie)
+                            put(DatabaseHelper.PERDIDO_GENERO, mascota.genero)
+                            put(DatabaseHelper.PERDIDO_RAZA, mascota.raza)
+
+                            val fotoBytes: ByteArray? = when (val fotoRaw = mascota.foto) {
+                                is ByteArray -> fotoRaw
+                                else -> null
+                            }
+                            put(DatabaseHelper.PERDIDO_FOTO, fotoBytes)
+
+                            put(DatabaseHelper.PERDIDO_FECHA, mascota.fecha)
+                            put(DatabaseHelper.PERDIDO_LUGAR, mascota.lugar)
+                            put(DatabaseHelper.PERDIDO_DESCRIPCION, mascota.descripcion)
+                            put(DatabaseHelper.PERDIDO_CONTACTO, mascota.contacto)
+                            put(DatabaseHelper.PERDIDO_TELEFONO, mascota.telefono)
+                            put(DatabaseHelper.PERDIDO_CORREO, mascota.correo)
+                            put(DatabaseHelper.PERDIDO_ESTADO, mascota.estado ?: "Perdido")
+                        }
+                        dbWritable.insertWithOnConflict(
                             DatabaseHelper.TABLE_PERDIDOS,
-                            "${DatabaseHelper.PERDIDO_USER_ID} = ?",
-                            arrayOf(idUserActual.toString())
+                            null,
+                            values,
+                            SQLiteDatabase.CONFLICT_REPLACE
                         )
-                        perdidosOnline.forEach { mascota ->
-                            val values = ContentValues().apply {
-                                put(DatabaseHelper.PERDIDO_ID, mascota.id)
-                                put(DatabaseHelper.PERDIDO_USER_ID, mascota.idUsuario)
-                                put(DatabaseHelper.PERDIDO_NOMBRE, mascota.nombreM ?: "")
-                                put(DatabaseHelper.PERDIDO_ESPECIE, mascota.especie ?: "")
-                                put(DatabaseHelper.PERDIDO_GENERO, mascota.genero ?: "")
-                                put(DatabaseHelper.PERDIDO_RAZA, mascota.raza ?: "")
-
-                                val fotoBytes: ByteArray? = when (val fotoRaw = mascota.foto) {
-                                    is ByteArray -> fotoRaw
-                                    else -> null
-                                }
-                                put(DatabaseHelper.PERDIDO_FOTO, fotoBytes)
-
-                                // Aquí continúa el resto de tus campos (fecha, lugar, descripción, etc.)
-                                put(DatabaseHelper.PERDIDO_FECHA, mascota.fecha ?: "")
-                                put(DatabaseHelper.PERDIDO_LUGAR, mascota.lugar ?: "")
-                                put(DatabaseHelper.PERDIDO_DESCRIPCION, mascota.descripcion ?: "")
-                                put(DatabaseHelper.PERDIDO_CONTACTO, mascota.contacto ?: "")
-                                put(DatabaseHelper.PERDIDO_TELEFONO, mascota.telefono ?: "")
-                                put(DatabaseHelper.PERDIDO_CORREO, mascota.correo ?: "")
-                            }
-                            Log.d(
-                                "SYNC_AZURE",
-                                "ID=${mascota.id} FOTO=${mascota.foto}"
-                            )
-                            Log.d(
-                                "SYNC_AZURE",
-                                "TOTAL PERDIDOS=${perdidosOnline.size}"
-                            )
-                            insertWithOnConflict(
-                                DatabaseHelper.TABLE_PERDIDOS,
-                                null,
-                                values,
-                                SQLiteDatabase.CONFLICT_REPLACE
-                            )
-                        }
-
-                        // Sincronizar Caché de Encontrados
-                        delete(
-                            DatabaseHelper.TABLE_ENCONTRADOS,
-                            "${DatabaseHelper.ENCONTRADO_USER_ID} = ?",
-                            arrayOf(idUserActual.toString())
-                        )
-                        encontradosOnline.forEach { mascota ->
-                            val values = ContentValues().apply {
-                                put(DatabaseHelper.ENCONTRADO_ID, mascota.id)
-                                put(DatabaseHelper.ENCONTRADO_USER_ID, mascota.idUsuario)
-                                put(DatabaseHelper.ENCONTRADO_ESPECIE, mascota.especie ?: "")
-                                put(DatabaseHelper.ENCONTRADO_GENERO, mascota.genero ?: "")
-
-                                // CORREGIDO: Añadido 'as Any?' para permitir la evaluación dinámica de tipo
-                                val fotoBytes: ByteArray? = when (val fotoRaw = mascota.foto) {
-                                    is ByteArray -> fotoRaw
-                                    else -> null
-                                }
-                                put(DatabaseHelper.ENCONTRADO_FOTO, fotoBytes)
-
-                                put(DatabaseHelper.ENCONTRADO_FECHA, mascota.fecha ?: "")
-                                put(DatabaseHelper.ENCONTRADO_LUGAR, mascota.lugar ?: "")
-                                put(
-                                    DatabaseHelper.ENCONTRADO_DESCRIPCION,
-                                    mascota.descripcion ?: ""
-                                )
-                                put(DatabaseHelper.ENCONTRADO_CONTACTO, mascota.contacto ?: "")
-                                put(DatabaseHelper.ENCONTRADO_TELEFONO, mascota.telefono ?: "")
-                                put(DatabaseHelper.ENCONTRADO_CORREO, mascota.correo ?: "")
-                            }
-                            insertWithOnConflict(
-                                DatabaseHelper.TABLE_ENCONTRADOS,
-                                null,
-                                values,
-                                SQLiteDatabase.CONFLICT_REPLACE
-                            )
-                        }
-
-                        // Sincronizar Caché de Adopciones
-                        delete(
-                            DatabaseHelper.TABLE_ADOPCION,
-                            "${DatabaseHelper.ADOPCION_USER_ID} = ?",
-                            arrayOf(idUserActual.toString())
-                        )
-                        adopcionesOnline.forEach { mascota ->
-                            val values = ContentValues().apply {
-                                put(DatabaseHelper.ADOPCION_ID, mascota.id)
-                                put(DatabaseHelper.ADOPCION_USER_ID, mascota.idUsuario)
-                                put(DatabaseHelper.ADOPCION_ESPECIE, mascota.especie ?: "")
-                                put(DatabaseHelper.ADOPCION_GENERO, mascota.genero ?: "")
-                                put(DatabaseHelper.ADOPCION_RAZA, mascota.raza ?: "")
-                                put(
-                                    DatabaseHelper.ADOPCION_VACUNADO,
-                                    if (mascota.vacunado) 1 else 0
-                                )
-                                put(
-                                    DatabaseHelper.ADOPCION_ESTERILIZADO,
-                                    if (mascota.esterilizado) 1 else 0
-                                )
-                                put(
-                                    DatabaseHelper.ADOPCION_DESPARASITADO,
-                                    if (mascota.desparasitado) 1 else 0
-                                )
-                                put(DatabaseHelper.ADOPCION_TAMANO, mascota.tamano ?: "")
-                                put(
-                                    DatabaseHelper.ADOPCION_TEMPERAMENTO,
-                                    mascota.temperamento ?: ""
-                                )
-
-                                val fotoBytes: ByteArray? = when (val fotoRaw = mascota.foto) {
-                                    is ByteArray -> fotoRaw
-                                    else -> null
-                                }
-                                put(DatabaseHelper.ADOPCION_FOTO, fotoBytes)
-
-                                put(DatabaseHelper.ADOPCION_DESCRIPCION, mascota.descripcion ?: "")
-                                put(
-                                    DatabaseHelper.ADOPCION_ORGANIZACION,
-                                    mascota.nombreOrganizacion ?: ""
-                                )
-                                put(DatabaseHelper.ADOPCION_TELEFONO, mascota.telefono ?: "")
-                                put(DatabaseHelper.ADOPCION_CORREO, mascota.correo ?: "")
-                                put(DatabaseHelper.ADOPCION_ESTADO, mascota.estado)
-                            }
-                            insertWithOnConflict(
-                                DatabaseHelper.TABLE_ADOPCION,
-                                null,
-                                values,
-                                SQLiteDatabase.CONFLICT_REPLACE
-                            )
-                        }
-                        val c = rawQuery(
-                            "SELECT id,idUsuario,nombreM FROM addPerdido WHERE idUsuario=?",
-                            arrayOf(idUserActual.toString())
-                        )
-
-                        while (c.moveToNext()) {
-                            Log.d(
-                                "CACHE_GUARDADA",
-                                "ID=${c.getInt(0)} Usuario=${c.getInt(1)} Nombre=${c.getString(2)}"
-                            )
-                        }
-                        c.close()
-                        Log.d("SYNC", "Datos localmente sincronizados exitosamente desde Azure.")
-                    } finally {
                     }
+
+                    // Sincronizar Caché de Avistamientos (addEncontrada)
+                    dbWritable.delete(
+                        DatabaseHelper.TABLE_ENCONTRADOS,
+                        "${DatabaseHelper.ENCONTRADO_USER_ID} = ?",
+                        arrayOf(idUserActual.toString())
+                    )
+                    encontradosOnline.forEach { mascota ->
+                        val values = ContentValues().apply {
+                            put(DatabaseHelper.ENCONTRADO_ID, mascota.id)
+                            put(DatabaseHelper.ENCONTRADO_USER_ID, mascota.idUsuario)
+                            put(DatabaseHelper.ENCONTRADO_ESPECIE, mascota.especie)
+                            put(DatabaseHelper.ENCONTRADO_GENERO, mascota.genero)
+
+                            val fotoBytes: ByteArray? = when (val fotoRaw = mascota.foto) {
+                                is ByteArray -> fotoRaw
+                                else -> null
+                            }
+                            put(DatabaseHelper.ENCONTRADO_FOTO, fotoBytes)
+
+                            put(DatabaseHelper.ENCONTRADO_FECHA, mascota.fecha)
+                            put(DatabaseHelper.ENCONTRADO_LUGAR, mascota.lugar)
+                            put(DatabaseHelper.ENCONTRADO_DESCRIPCION, mascota.descripcion)
+                            put(DatabaseHelper.ENCONTRADO_CONTACTO, mascota.contacto)
+                            put(DatabaseHelper.ENCONTRADO_TELEFONO, mascota.telefono)
+                            put(DatabaseHelper.ENCONTRADO_CORREO, mascota.correo)
+                        }
+                        dbWritable.insertWithOnConflict(
+                            DatabaseHelper.TABLE_ENCONTRADOS,
+                            null,
+                            values,
+                            SQLiteDatabase.CONFLICT_REPLACE
+                        )
+                    }
+
+                    // Sincronizar Caché de Adopciones
+                    dbWritable.delete(
+                        DatabaseHelper.TABLE_ADOPCION,
+                        "${DatabaseHelper.ADOPCION_USER_ID} = ?",
+                        arrayOf(idUserActual.toString())
+                    )
+                    adopcionesOnline.forEach { mascota ->
+                        val values = ContentValues().apply {
+                            put(DatabaseHelper.ADOPCION_ID, mascota.id)
+                            put(DatabaseHelper.ADOPCION_USER_ID, mascota.idUsuario)
+                            put(DatabaseHelper.ADOPCION_ESPECIE, mascota.especie)
+                            put(DatabaseHelper.ADOPCION_GENERO, mascota.genero)
+                            put(DatabaseHelper.ADOPCION_RAZA, mascota.raza)
+                            put(DatabaseHelper.ADOPCION_VACUNADO, if (mascota.vacunado) 1 else 0)
+                            put(DatabaseHelper.ADOPCION_ESTERILIZADO, if (mascota.esterilizado) 1 else 0)
+                            put(DatabaseHelper.ADOPCION_DESPARASITADO, if (mascota.desparasitado) 1 else 0)
+                            put(DatabaseHelper.ADOPCION_TAMANO, mascota.tamano)
+                            put(DatabaseHelper.ADOPCION_TEMPERAMENTO, mascota.temperamento)
+
+                            val fotoBytes: ByteArray? = when (val fotoRaw = mascota.foto) {
+                                is ByteArray -> fotoRaw
+                                else -> null
+                            }
+                            put(DatabaseHelper.ADOPCION_FOTO, fotoBytes)
+
+                            put(DatabaseHelper.ADOPCION_DESCRIPCION, mascota.descripcion)
+                            put(DatabaseHelper.ADOPCION_ORGANIZACION, mascota.nombreOrganizacion)
+                            put(DatabaseHelper.ADOPCION_TELEFONO, mascota.telefono)
+                            put(DatabaseHelper.ADOPCION_CORREO, mascota.correo)
+                            put(DatabaseHelper.ADOPCION_ESTADO, mascota.estado)
+                            put(DatabaseHelper.ADOPCION_UBICACION, mascota.ubicacion)
+                        }
+                        dbWritable.insertWithOnConflict(
+                            DatabaseHelper.TABLE_ADOPCION,
+                            null,
+                            values,
+                            SQLiteDatabase.CONFLICT_REPLACE
+                        )
+                    }
+
+                    dbWritable.setTransactionSuccessful()
+                    Log.d("SYNC", "Datos localmente sincronizados exitosamente desde Azure.")
+                } finally {
+                    dbWritable.endTransaction()
                 }
 
             } catch (e: Exception) {
                 Log.e("OFFLINE", "Sin internet, cargando datos locales filtrados por usuario", e)
-                val db = dbHelper.readableDatabase
+                val dbOffline = dbHelper.readableDatabase
 
                 val listaP = mutableListOf<MascotasPerdidasModel>()
-                val cursorP = db.rawQuery("SELECT * FROM ${DatabaseHelper.TABLE_PERDIDOS} WHERE ${DatabaseHelper.PERDIDO_USER_ID} = ?", arrayOf(idUserActual.toString()))
+                val cursorP = dbOffline.rawQuery(
+                    "SELECT * FROM ${DatabaseHelper.TABLE_PERDIDOS} WHERE ${DatabaseHelper.PERDIDO_USER_ID} = ?",
+                    arrayOf(idUserActual.toString())
+                )
                 if (cursorP.moveToFirst()) {
                     do {
-                        listaP.add(MascotasPerdidasModel(
-                            id = cursorP.getInt(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_ID)),
-                            idUsuario = cursorP.getInt(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_USER_ID)),
-                            nombreM = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_NOMBRE)),
-                            especie = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_ESPECIE)),
-                            genero = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_GENERO)),
-                            raza = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_RAZA)),
-                            foto = cursorP.getBlob(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_FOTO)),
-                            fecha = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_FECHA)),
-                            lugar = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_LUGAR)),
-                            descripcion = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_DESCRIPCION)),
-                            contacto = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_CONTACTO)),
-                            telefono = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_TELEFONO)),
-                            correo = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_CORREO))
-                        ))
+                        val estadoIdx = cursorP.getColumnIndex(DatabaseHelper.PERDIDO_ESTADO)
+                        val estadoValor = if (estadoIdx >= 0) {
+                            cursorP.getString(estadoIdx) ?: "Perdido"
+                        } else {
+                            "Perdido"
+                        }
+                        listaP.add(
+                            MascotasPerdidasModel(
+                                id = cursorP.getInt(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_ID)),
+                                idUsuario = cursorP.getInt(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_USER_ID)),
+                                nombreM = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_NOMBRE)),
+                                especie = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_ESPECIE)),
+                                genero = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_GENERO)),
+                                raza = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_RAZA)),
+                                foto = cursorP.getBlob(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_FOTO)),
+                                fecha = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_FECHA)),
+                                lugar = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_LUGAR)),
+                                descripcion = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_DESCRIPCION)),
+                                contacto = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_CONTACTO)),
+                                telefono = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_TELEFONO)),
+                                correo = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_CORREO)),
+                                estado = estadoValor
+                            )
+                        )
                     } while (cursorP.moveToNext())
                 }
                 cursorP.close()
 
-                val listaE = mutableListOf<MascotasEncontradasModel>()
-                val cursorE = db.rawQuery("SELECT * FROM ${DatabaseHelper.TABLE_ENCONTRADOS} WHERE ${DatabaseHelper.ENCONTRADO_USER_ID} = ?", arrayOf(idUserActual.toString()))
+                val listaE = mutableListOf<AvistamientoModel>()
+                val cursorE = dbOffline.rawQuery(
+                    "SELECT * FROM ${DatabaseHelper.TABLE_ENCONTRADOS} WHERE ${DatabaseHelper.ENCONTRADO_USER_ID} = ?",
+                    arrayOf(idUserActual.toString())
+                )
                 if (cursorE.moveToFirst()) {
                     do {
-                        listaE.add(MascotasEncontradasModel(
-                            id = cursorE.getInt(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_ID)),
-                            idUsuario = cursorE.getInt(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_USER_ID)),
-                            especie = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_ESPECIE)),
-                            genero = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_GENERO)),
-                            foto = cursorE.getBlob(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_FOTO)),
-                            fecha = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_FECHA)),
-                            lugar = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_LUGAR)),
-                            descripcion = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_DESCRIPCION)),
-                            contacto = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_CONTACTO)),
-                            telefono = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_TELEFONO)),
-                            correo = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_CORREO))
-                        ))
+                        listaE.add(
+                            AvistamientoModel(
+                                id = cursorE.getInt(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_ID)),
+                                idUsuario = cursorE.getInt(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_USER_ID)),
+                                especie = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_ESPECIE)),
+                                genero = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_GENERO)),
+                                foto = cursorE.getBlob(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_FOTO)),
+                                fecha = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_FECHA)),
+                                lugar = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_LUGAR)),
+                                descripcion = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_DESCRIPCION)),
+                                contacto = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_CONTACTO)),
+                                telefono = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_TELEFONO)),
+                                correo = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_CORREO))
+                            )
+                        )
                     } while (cursorE.moveToNext())
                 }
                 cursorE.close()
 
                 val listaA = mutableListOf<MascotasAdopcionModel>()
-                val cursorA = db.rawQuery("SELECT * FROM ${DatabaseHelper.TABLE_ADOPCION} WHERE ${DatabaseHelper.ADOPCION_USER_ID} = ?", arrayOf(idUserActual.toString()))
-
+                val cursorA = dbOffline.rawQuery(
+                    "SELECT * FROM ${DatabaseHelper.TABLE_ADOPCION} WHERE ${DatabaseHelper.ADOPCION_USER_ID} = ?",
+                    arrayOf(idUserActual.toString())
+                )
                 if (cursorA.moveToFirst()) {
                     do {
-                        listaA.add(MascotasAdopcionModel(
-                            id = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ID)),
-                            idUsuario = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_USER_ID)),
-                            especie = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ESPECIE)),
-                            genero = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_GENERO)),
-                            raza = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_RAZA)),
-                            vacunado = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_VACUNADO)) == 1,
-                            esterilizado = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ESTERILIZADO)) == 1,
-                            desparasitado = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_DESPARASITADO)) == 1,
-                            tamano = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_TAMANO)),
-                            temperamento = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_TEMPERAMENTO)),
-
-                            // ✅ CORREGIDO: Leemos la URL como String en lugar de binario blob
-                            foto = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_FOTO)) ?: "",
-
-                            descripcion = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_DESCRIPCION)),
-                            nombreOrganizacion = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ORGANIZACION)),
-                            telefono = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_TELEFONO)),
-                            correo = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_CORREO)),
-                            estado = cursorA.getString(
-                                    cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ESTADO)
-                                    ) ?: "Adopcion"
-                        ))
+                        listaA.add(
+                            MascotasAdopcionModel(
+                                id = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ID)),
+                                idUsuario = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_USER_ID)),
+                                especie = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ESPECIE)),
+                                genero = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_GENERO)),
+                                raza = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_RAZA)),
+                                vacunado = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_VACUNADO)) == 1,
+                                esterilizado = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ESTERILIZADO)) == 1,
+                                desparasitado = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_DESPARASITADO)) == 1,
+                                tamano = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_TAMANO)),
+                                temperamento = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_TEMPERAMENTO)),
+                                foto = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_FOTO)) ?: "",
+                                descripcion = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_DESCRIPCION)),
+                                nombreOrganizacion = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ORGANIZACION)),
+                                telefono = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_TELEFONO)),
+                                correo = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_CORREO)),
+                                estado = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ESTADO)) ?: "Adopcion"
+                            )
+                        )
                     } while (cursorA.moveToNext())
                 }
                 cursorA.close()
@@ -1523,7 +1510,6 @@ fun ProfileScreen(
                     listaEncontrados = listaE
                     listaAdopciones = listaA
                 }
-
             }
         }
     }
@@ -1533,7 +1519,7 @@ fun ProfileScreen(
     Scaffold(
         bottomBar = {
             BottomNavigationBar(
-                currentRoute = "perfil", // <-- Agregado para activar el botón de Perfil
+                currentRoute = "perfil",
                 onProfileClick = { refreshTrigger++ },
                 onPublishClick = { onNavigate("selector") },
                 onEncuentranosClick = { onNavigate("encuentranos") },
@@ -1551,7 +1537,6 @@ fun ProfileScreen(
             item {
                 Spacer(modifier = Modifier.height(40.dp))
 
-                // --- SECCIÓN ENCABEZADO DE USUARIO ---
                 when (usuarioLogueado) {
                     is Usuario -> {
                         Text(text = "Hola, ${usuarioLogueado.nombre}", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
@@ -1559,7 +1544,7 @@ fun ProfileScreen(
                     }
                     is Organizacion -> {
                         Text(text = usuarioLogueado.nombreOrg, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                        Text(text = "RUC: ${usuarioLogueado.ruc} • Verificada: ${if(usuarioLogueado.esVerificada) "Sí" else "No"}", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                        Text(text = "RUC: ${usuarioLogueado.ruc} • Verificada: ${if (usuarioLogueado.esVerificada) "Sí" else "No"}", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                     }
                     else -> {
                         Text(text = "Mi perfil", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
@@ -1578,45 +1563,40 @@ fun ProfileScreen(
             }
 
             if (totalAnuncios > 0) {
+                // 1. RENDER PERDIDOS
                 items(listaPerdidos) { mascota ->
+                    val estadoLabel = if (mascota.estado.equals("Encontrado", ignoreCase = true)) {
+                        "ENCONTRADA"
+                    } else {
+                        "PERDIDA"
+                    }
+
                     AdItemCard(
                         description = mascota.nombreM.ifEmpty { "Sin nombre" },
-                        status = "PERDIDA",
+                        status = estadoLabel,
                         location = mascota.lugar.ifEmpty { "No especificado" },
-
                         foto = mascota.foto,
                         onEdit = { onNavigate("editar_perdido/${mascota.id}") },
                         onDelete = {
                             coroutineScope.launch(Dispatchers.IO) {
-                                // Aseguramos capturar el ID exacto antes de entrar a la operación de red
                                 val idMascota = mascota.id
-
                                 try {
                                     Log.d("DELETE_AZURE", "Intentando eliminar mascota con ID: $idMascota")
-                                    val response = apiService.eliminarPerdido(
-                                        EliminarRequest(
-                                            idMascota
-                                        )
-                                    )
+                                    val response = apiService.eliminarPerdido(EliminarRequest(idMascota))
 
                                     if (response.isSuccessful) {
-                                        // 1. Borramos localmente usando el ID verificado
                                         dbHelper.writableDatabase.delete(
                                             DatabaseHelper.TABLE_PERDIDOS,
                                             "${DatabaseHelper.PERDIDO_ID}=?",
                                             arrayOf(idMascota.toString())
                                         )
-
-                                        // 2. Notificamos a la interfaz en el hilo principal
                                         withContext(Dispatchers.Main) {
-                                            refreshTrigger++ // Esto forzará a recomponer y actualizar tu lista automáticamente
+                                            refreshTrigger++
                                             Toast.makeText(context, "Anuncio eliminado correctamente", Toast.LENGTH_SHORT).show()
                                         }
                                     } else {
-                                        // Si Azure responde con un código de error (ej. 400 o 500)
                                         val errorBody = response.errorBody()?.string()
                                         Log.e("DELETE_AZURE", "Servidor rechazó la eliminación: $errorBody")
-
                                         withContext(Dispatchers.Main) {
                                             Toast.makeText(context, "El servidor rechazó la eliminación", Toast.LENGTH_LONG).show()
                                         }
@@ -1632,51 +1612,44 @@ fun ProfileScreen(
                     )
                 }
 
-                // 2. RENDER ENCONTRADOS
+                // 2. RENDER AVISTAMIENTOS
                 items(listaEncontrados) { mascota ->
                     AdItemCard(
-                        description =
-                            if (mascota.especie.isNotEmpty())
-                                "Especie: ${mascota.especie}"
-                            else
-                                "Especie no especificada",
-
+                        description = if (mascota.especie.isNotEmpty()) {
+                            "Especie: ${mascota.especie}"
+                        } else {
+                            "Especie no especificada"
+                        },
                         location = mascota.lugar.ifEmpty { "No especificado" },
-
                         foto = mascota.foto,
-                        status = "ENCONTRADA",
+                        status = "AVISTAMIENTO",
                         onEdit = { onNavigate("editar_encontrada/${mascota.id}") },
                         onDelete = {
                             coroutineScope.launch(Dispatchers.IO) {
-                                // Aseguramos capturar el ID exacto antes de la operación de red
                                 val idMascota = mascota.id
-
                                 try {
-                                    android.util.Log.d("DELETE_AZURE", "Intentando eliminar encontrada con ID: $idMascota")
+                                    Log.d("DELETE_AZURE", "Intentando eliminar avistamiento con ID: $idMascota")
                                     val response = apiService.eliminarEncontrado(idMascota)
 
                                     if (response.isSuccessful) {
-                                        // 1. Borramos localmente de la tabla addEncontrada
                                         dbHelper.writableDatabase.delete(
                                             DatabaseHelper.TABLE_ENCONTRADOS,
                                             "${DatabaseHelper.ENCONTRADO_ID}=?",
                                             arrayOf(idMascota.toString())
                                         )
-
-                                        // 2. Notificamos en el hilo principal y refrescamos la pantalla
                                         withContext(Dispatchers.Main) {
-                                            refreshTrigger++ // Forzará la actualización automática de la lista
+                                            refreshTrigger++
                                             Toast.makeText(context, "Anuncio eliminado correctamente", Toast.LENGTH_SHORT).show()
                                         }
                                     } else {
                                         val errorBody = response.errorBody()?.string()
-                                        android.util.Log.e("DELETE_AZURE", "Servidor rechazó la eliminación: $errorBody")
+                                        Log.e("DELETE_AZURE", "Servidor rechazó la eliminación: $errorBody")
                                         withContext(Dispatchers.Main) {
                                             Toast.makeText(context, "El servidor rechazó la eliminación", Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 } catch (e: Exception) {
-                                    android.util.Log.e("DELETE_AZURE", "Error de red al eliminar encontrada", e)
+                                    Log.e("DELETE_AZURE", "Error de red al eliminar avistamiento", e)
                                     withContext(Dispatchers.Main) {
                                         Toast.makeText(context, "Error de red al conectar con Azure", Toast.LENGTH_LONG).show()
                                     }
@@ -1686,6 +1659,7 @@ fun ProfileScreen(
                     )
                 }
 
+                // 3. RENDER ADOPCIONES
                 items(
                     listaAdopciones.filter {
                         it.estado.equals("Adopcion", true)
@@ -1705,35 +1679,30 @@ fun ProfileScreen(
                         onEdit = { onNavigate("editar_adopcion/${mascota.id}") },
                         onDelete = {
                             coroutineScope.launch(Dispatchers.IO) {
-                                // Aseguramos capturar el ID exacto antes de la operación de red
                                 val idMascota = mascota.id
-
                                 try {
-                                    android.util.Log.d("DELETE_AZURE", "Intentando eliminar adopción con ID: $idMascota")
+                                    Log.d("DELETE_AZURE", "Intentando eliminar adopción con ID: $idMascota")
                                     val response = apiService.eliminarAdopcion(idMascota)
 
                                     if (response.isSuccessful) {
-                                        // 1. Borramos localmente de la tabla addAdopcion
                                         dbHelper.writableDatabase.delete(
                                             DatabaseHelper.TABLE_ADOPCION,
                                             "${DatabaseHelper.ADOPCION_ID}=?",
                                             arrayOf(idMascota.toString())
                                         )
-
-                                        // 2. Notificamos en el hilo principal y refrescamos la pantalla
                                         withContext(Dispatchers.Main) {
-                                            refreshTrigger++ // Forzará la actualización automática de la lista
+                                            refreshTrigger++
                                             Toast.makeText(context, "Anuncio eliminado correctamente", Toast.LENGTH_SHORT).show()
                                         }
                                     } else {
                                         val errorBody = response.errorBody()?.string()
-                                        android.util.Log.e("DELETE_AZURE", "Servidor rechazó la eliminación: $errorBody")
+                                        Log.e("DELETE_AZURE", "Servidor rechazó la eliminación: $errorBody")
                                         withContext(Dispatchers.Main) {
                                             Toast.makeText(context, "El servidor rechazó la eliminación", Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 } catch (e: Exception) {
-                                    android.util.Log.e("DELETE_AZURE", "Error de red al eliminar adopción", e)
+                                    Log.e("DELETE_AZURE", "Error de red al eliminar adopción", e)
                                     withContext(Dispatchers.Main) {
                                         Toast.makeText(context, "Error de red al conectar con Azure", Toast.LENGTH_LONG).show()
                                     }

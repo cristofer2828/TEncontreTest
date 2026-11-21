@@ -5,65 +5,68 @@ import com.google.gson.annotations.SerializedName
 data class MostrarPublicaciones(
 
     @SerializedName("Id")
-    val id: Int?,
+    val id: Int? = null,
 
     @SerializedName("IdUsuario")
-    val idUsuario: Int?,
+    val idUsuario: Int? = null,
 
-    // CORREGIDO: 'tipo' en minúscula tal cual tu base de datos y seguro contra nulos
+    // 'tipo' en minúscula tal cual tu base de datos ("Adopción", "Avistamiento", "Perdido", etc.)
     @SerializedName("tipo")
-    val tipo: String?,
+    val tipo: String? = null,
 
-    // CORREGIDO: 'nombreMascota' con 'n' minúscula tal cual tu base de datos
+    // NUEVO: Estado proveniente de vw_Publicaciones (ej. "Perdido", "Encontrado", "Avistamiento", "Adopcion")
+    @SerializedName("Estado")
+    val estado: String? = null,
+
+    // 'nombreMascota' con 'n' minúscula tal cual tu base de datos
     @SerializedName("nombreMascota")
-    val nombreMascota: String?,
+    val nombreMascota: String? = null,
 
     @SerializedName("Especie")
-    val especie: String?,
+    val especie: String? = null,
 
     @SerializedName("Genero")
-    val genero: String?,
+    val genero: String? = null,
 
     @SerializedName("Raza")
-    val raza: String?,
+    val raza: String? = null,
 
     @SerializedName("Foto")
-    val foto: String?,
+    val foto: String? = null,
 
     @SerializedName("Lugar")
-    val lugar: String?,
+    val lugar: String? = null,
 
     @SerializedName("Descripcion")
-    val descripcion: String?,
+    val descripcion: String? = null,
 
     @SerializedName("Fecha")
-    val fecha: String?,
+    val fecha: String? = null,
 
     @SerializedName("FechaRegistro")
-    val fechaRegistro: String?,
+    val fechaRegistro: String? = null,
 
     @SerializedName("vacunado")
-    val vacunado: Any?,
+    val vacunado: Any? = null,
 
     @SerializedName("esterilizado")
-    val esterilizado: Any?,
+    val esterilizado: Any? = null,
 
     @SerializedName("desparasitado")
-    val desparasitado: Any?,
-
+    val desparasitado: Any? = null,
 
     @SerializedName("tamano")
-    val tamano: String?,
+    val tamano: String? = null,
 
     @SerializedName("temperamento")
-    val temperamento: String?,
+    val temperamento: String? = null,
 
     @SerializedName("NombreOrganizacion")
-    val nombreOrganizacion: String?,
+    val nombreOrganizacion: String? = null,
 
     @SerializedName("Telefono")
-    val telefono: String?,
+    val telefono: String? = null,
 
     @SerializedName("Correo")
-    val correo: String?
+    val correo: String? = null
 )

@@ -5,16 +5,15 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import android.util.Log
+import com.example.teencontre.data.model.AvistamientoModel
 import com.example.teencontre.data.model.MascotasAdopcionModel
-import com.example.teencontre.data.model.MascotasEncontradasModel
 import com.example.teencontre.data.model.MascotasPerdidasModel
 
 class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
     companion object {
         private const val DATABASE_NAME = "teencontre_app.db"
-        private const val DATABASE_VERSION = 8
+        private const val DATABASE_VERSION = 9
 
         // ---- TABLA PERDIDOS ----
         const val TABLE_PERDIDOS = "addPerdido"
@@ -31,8 +30,9 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         const val PERDIDO_CONTACTO = "contacto"
         const val PERDIDO_TELEFONO = "telefono"
         const val PERDIDO_CORREO = "correo"
+        const val PERDIDO_ESTADO = "estado"
 
-        // ---- TABLA ENCONTRADOS ----
+        // ---- TABLA AVISTAMIENTOS ----
         const val TABLE_ENCONTRADOS = "addEncontrada"
         const val ENCONTRADO_ID = "id"
         const val ENCONTRADO_USER_ID = "idUsuario"
@@ -74,7 +74,8 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 $PERDIDO_USER_ID INTEGER,
                 $PERDIDO_NOMBRE TEXT, $PERDIDO_ESPECIE TEXT, $PERDIDO_GENERO TEXT, $PERDIDO_RAZA TEXT,
                 $PERDIDO_FOTO BLOB, $PERDIDO_FECHA TEXT, $PERDIDO_LUGAR TEXT, $PERDIDO_DESCRIPCION TEXT,
-                $PERDIDO_CONTACTO TEXT, $PERDIDO_TELEFONO TEXT, $PERDIDO_CORREO TEXT,$ADOPCION_UBICACION TEXT
+                $PERDIDO_CONTACTO TEXT, $PERDIDO_TELEFONO TEXT, $PERDIDO_CORREO TEXT,
+                $PERDIDO_ESTADO TEXT DEFAULT 'Perdido'
             )
         """.trimIndent()
 
@@ -95,7 +96,8 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 $ADOPCION_ESPECIE TEXT, $ADOPCION_GENERO TEXT, $ADOPCION_RAZA TEXT,
                 $ADOPCION_VACUNADO INTEGER, $ADOPCION_ESTERILIZADO INTEGER, $ADOPCION_DESPARASITADO INTEGER,
                 $ADOPCION_TAMANO TEXT, $ADOPCION_TEMPERAMENTO TEXT, $ADOPCION_FOTO BLOB,
-                $ADOPCION_DESCRIPCION TEXT, $ADOPCION_ORGANIZACION TEXT, $ADOPCION_TELEFONO TEXT, $ADOPCION_CORREO TEXT, $ADOPCION_ESTADO TEXT
+                $ADOPCION_DESCRIPCION TEXT, $ADOPCION_ORGANIZACION TEXT, $ADOPCION_TELEFONO TEXT,
+                $ADOPCION_CORREO TEXT, $ADOPCION_ESTADO TEXT, $ADOPCION_UBICACION TEXT
             )
         """.trimIndent()
 
@@ -123,7 +125,6 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(PERDIDO_ESPECIE, p.especie)
             put(PERDIDO_GENERO, p.genero)
             put(PERDIDO_RAZA, p.raza)
-            // CORREGIDO: Casteo seguro a ByteArray? para SQLite
             put(PERDIDO_FOTO, p.foto as? ByteArray)
             put(PERDIDO_FECHA, p.fecha)
             put(PERDIDO_LUGAR, p.lugar)
@@ -131,6 +132,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(PERDIDO_CONTACTO, p.contacto)
             put(PERDIDO_TELEFONO, p.telefono)
             put(PERDIDO_CORREO, p.correo)
+            put(PERDIDO_ESTADO, p.estado ?: "Perdido")
         }
         return db.insert(TABLE_PERDIDOS, null, values)
     }
@@ -154,7 +156,8 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                     descripcion = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_DESCRIPCION)),
                     contacto = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_CONTACTO)),
                     telefono = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_TELEFONO)),
-                    correo = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_CORREO))
+                    correo = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_CORREO)),
+                    estado = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_ESTADO)) ?: "Perdido"
                 )
                 lista.add(modelo)
             } while (cursor.moveToNext())
@@ -171,7 +174,6 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(PERDIDO_ESPECIE, p.especie)
             put(PERDIDO_GENERO, p.genero)
             put(PERDIDO_RAZA, p.raza)
-            // CORREGIDO: Casteo seguro a ByteArray? para SQLite
             if (p.foto != null) put(PERDIDO_FOTO, p.foto as? ByteArray)
             put(PERDIDO_FECHA, p.fecha)
             put(PERDIDO_LUGAR, p.lugar)
@@ -179,8 +181,17 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(PERDIDO_CONTACTO, p.contacto)
             put(PERDIDO_TELEFONO, p.telefono)
             put(PERDIDO_CORREO, p.correo)
+            put(PERDIDO_ESTADO, p.estado ?: "Perdido")
         }
         return db.update(TABLE_PERDIDOS, values, "$PERDIDO_ID = ?", arrayOf(p.id.toString()))
+    }
+
+    fun updateEstadoPerdido(id: Int, nuevoEstado: String): Int {
+        val db = this.writableDatabase
+        val values = ContentValues().apply {
+            put(PERDIDO_ESTADO, nuevoEstado)
+        }
+        return db.update(TABLE_PERDIDOS, values, "$PERDIDO_ID = ?", arrayOf(id.toString()))
     }
 
     fun deletePerdido(id: Int): Int {
@@ -189,16 +200,15 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
     }
 
     // ============================================================================
-    // MÉTODOS PARA MASCOTAS ENCONTRADAS
+    // MÉTODOS PARA AVISTAMIENTOS
     // ============================================================================
 
-    fun insertEncontrada(e: MascotasEncontradasModel): Long {
+    fun insertEncontrada(e: AvistamientoModel): Long {
         val db = this.writableDatabase
         val values = ContentValues().apply {
             put(ENCONTRADO_USER_ID, e.idUsuario)
             put(ENCONTRADO_ESPECIE, e.especie)
             put(ENCONTRADO_GENERO, e.genero)
-            // CORREGIDO: Casteo seguro a ByteArray? para SQLite
             put(ENCONTRADO_FOTO, e.foto as? ByteArray)
             put(ENCONTRADO_FECHA, e.fecha)
             put(ENCONTRADO_LUGAR, e.lugar)
@@ -210,13 +220,13 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         return db.insert(TABLE_ENCONTRADOS, null, values)
     }
 
-    fun getAllEncontradas(): List<MascotasEncontradasModel> {
-        val lista = mutableListOf<MascotasEncontradasModel>()
+    fun getAllEncontradas(): List<AvistamientoModel> {
+        val lista = mutableListOf<AvistamientoModel>()
         val db = this.readableDatabase
         val cursor: Cursor = db.rawQuery("SELECT * FROM $TABLE_ENCONTRADOS", null)
         if (cursor.moveToFirst()) {
             do {
-                val modelo = MascotasEncontradasModel(
+                val modelo = AvistamientoModel(
                     id = cursor.getInt(cursor.getColumnIndexOrThrow(ENCONTRADO_ID)),
                     idUsuario = cursor.getInt(cursor.getColumnIndexOrThrow(ENCONTRADO_USER_ID)),
                     especie = cursor.getString(cursor.getColumnIndexOrThrow(ENCONTRADO_ESPECIE)),
@@ -236,13 +246,12 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         return lista
     }
 
-    fun updateEncontrada(e: MascotasEncontradasModel): Int {
+    fun updateEncontrada(e: AvistamientoModel): Int {
         val db = this.writableDatabase
         val values = ContentValues().apply {
             put(ENCONTRADO_USER_ID, e.idUsuario)
             put(ENCONTRADO_ESPECIE, e.especie)
             put(ENCONTRADO_GENERO, e.genero)
-            // CORREGIDO: Casteo seguro a ByteArray? para SQLite
             if (e.foto != null) put(ENCONTRADO_FOTO, e.foto as? ByteArray)
             put(ENCONTRADO_FECHA, e.fecha)
             put(ENCONTRADO_LUGAR, e.lugar)
@@ -276,7 +285,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(ADOPCION_DESPARASITADO, if (a.desparasitado) 1 else 0)
             put(ADOPCION_TAMANO, a.tamano)
             put(ADOPCION_TEMPERAMENTO, a.temperamento)
-            put(ADOPCION_FOTO, a.foto)
+            put(ADOPCION_FOTO, a.foto as? ByteArray)
             put(ADOPCION_DESCRIPCION, a.descripcion)
             put(ADOPCION_ORGANIZACION, a.nombreOrganizacion)
             put(ADOPCION_TELEFONO, a.telefono)
@@ -287,5 +296,4 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
         return db.insert(TABLE_ADOPCION, null, values)
     }
-    }
-
+}

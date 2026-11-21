@@ -1,9 +1,5 @@
 package com.example.teencontre.actividades
 
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.ui.text.style.TextOverflow
-import coil.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -25,11 +21,13 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,12 +42,38 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.teencontre.R
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import com.example.teencontre.R
+import com.example.teencontre.data.model.MostrarPublicaciones
 import com.example.teencontre.viewmodel.PublicacionSeleccionadaViewModel
 import com.example.teencontre.viewmodel.PublicacionesViewModel
+
+private fun resolverCategoriaPublicacion(publicacion: MostrarPublicaciones): String {
+    val tipoUpper = publicacion.tipo?.trim()?.uppercase() ?: ""
+    val estadoUpper = publicacion.estado?.trim()?.uppercase() ?: ""
+
+    return when {
+        tipoUpper in listOf("ADOPCIÓN", "ADOPCION") -> "ADOPCION"
+        tipoUpper == "AVISTAMIENTO" -> "AVISTAMIENTO"
+        estadoUpper == "ENCONTRADO" || tipoUpper in listOf("ENCONTRADO", "ENCONTRADA") -> "ENCONTRADO"
+        estadoUpper == "PERDIDO" || tipoUpper in listOf("PERDIDO", "PERDIDA") -> "PERDIDO"
+        else -> tipoUpper.ifEmpty { "PUBLICACIÓN" }
+    }
+}
+
+private fun etiquetaVisibleCategoria(categoria: String): String {
+    return when (categoria) {
+        "PERDIDO" -> "Perdido"
+        "ENCONTRADO" -> "Encontrado"
+        "AVISTAMIENTO" -> "Avistamiento"
+        "ADOPCION" -> "Adopción"
+        else -> categoria
+    }
+}
 
 @Composable
 fun EncuentranosScreen(
@@ -58,6 +82,8 @@ fun EncuentranosScreen(
     onNavigate: (String) -> Unit
 ) {
     val publicacionesViewModel: PublicacionesViewModel = viewModel()
+    val publicacionSeleccionadaViewModel: PublicacionSeleccionadaViewModel = viewModel()
+
     LaunchedEffect(Unit) {
         publicacionesViewModel.cargarPublicaciones()
     }
@@ -65,35 +91,42 @@ fun EncuentranosScreen(
     val publicaciones = publicacionesViewModel.publicaciones
     var mostrarFiltros by remember { mutableStateOf(false) }
 
-    var desaparecido by remember { mutableStateOf(false) }
-    var encontrado by remember { mutableStateOf(false) }
-    var adopcion by remember { mutableStateOf(false) }
+    // Estados/categorías
+    var filtroPerdido by remember { mutableStateOf(false) }
+    var filtroAvistamiento by remember { mutableStateOf(false) }
+    var filtroEncontrado by remember { mutableStateOf(false) }
+    var filtroAdopcion by remember { mutableStateOf(false) }
 
+    // Filtro por especie
     var perro by remember { mutableStateOf(false) }
     var gato by remember { mutableStateOf(false) }
     var otro by remember { mutableStateOf(false) }
 
+    val hayFiltroEstado = filtroPerdido || filtroAvistamiento || filtroEncontrado || filtroAdopcion
+
     val publicacionesFiltradas = publicaciones.filter { publicacion ->
-        val tipoUpper = publicacion.tipo?.uppercase() ?: ""
-        val coincideEstado =
-            (!desaparecido && !encontrado && !adopcion)
-                    || (desaparecido && tipoUpper in listOf("PERDIDA", "PERDIDO"))
-                    || (encontrado && tipoUpper in listOf("ENCONTRADO", "ENCONTRADA"))
-                    || (adopcion && tipoUpper == "ADOPCIÓN")
+        val categoria = resolverCategoriaPublicacion(publicacion)
+
+        val coincideEstado = !hayFiltroEstado ||
+                (filtroPerdido && categoria == "PERDIDO") ||
+                (filtroAvistamiento && categoria == "AVISTAMIENTO") ||
+                (filtroEncontrado && categoria == "ENCONTRADO") ||
+                (filtroAdopcion && categoria == "ADOPCION")
 
         val especieStr = publicacion.especie ?: ""
-        val coincideTipo = (!perro && !gato && !otro)
-                || (perro && especieStr.equals("Perro", true))
-                || (gato && especieStr.equals("Gato", true))
-                || (otro && !especieStr.equals("Perro", true) && !especieStr.equals("Gato", true))
+        val coincideTipo = (!perro && !gato && !otro) ||
+                (perro && especieStr.equals("Perro", true)) ||
+                (gato && especieStr.equals("Gato", true)) ||
+                (otro && !especieStr.equals("Perro", true) && !especieStr.equals("Gato", true))
 
         coincideEstado && coincideTipo
     }
 
     val filtrosSeleccionados = buildList {
-        if (desaparecido) add("Desaparecido")
-        if (encontrado) add("Encontrado")
-        if (adopcion) add("Adopción")
+        if (filtroPerdido) add("Perdido")
+        if (filtroAvistamiento) add("Avistamiento")
+        if (filtroEncontrado) add("Encontrado")
+        if (filtroAdopcion) add("Adopción")
         if (perro) add("Perro")
         if (gato) add("Gato")
         if (otro) add("Otro")
@@ -182,16 +215,18 @@ fun EncuentranosScreen(
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Estado de la mascota", fontWeight = FontWeight.Bold)
-                        FiltroItem("Desaparecido", desaparecido) { desaparecido = it }
-                        FiltroItem("Encontrado", encontrado) { encontrado = it }
-                        FiltroItem("Busca un nuevo dueño.", adopcion) { adopcion = it }
+                        Text("Estado / Tipo de publicación", fontWeight = FontWeight.Bold)
+                        FiltroItem("Perdido", filtroPerdido) { filtroPerdido = it }
+                        FiltroItem("Avistamiento", filtroAvistamiento) { filtroAvistamiento = it }
+                        FiltroItem("Encontrado", filtroEncontrado) { filtroEncontrado = it }
+                        FiltroItem("Adopción", filtroAdopcion) { filtroAdopcion = it }
 
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-                        Text("Tipo", fontWeight = FontWeight.Bold)
+                        Text("Tipo de mascota", fontWeight = FontWeight.Bold)
                         FiltroItem("Perro", perro) { perro = it }
                         FiltroItem("Gato", gato) { gato = it }
+                        FiltroItem("Otro", otro) { otro = it }
 
                         Spacer(modifier = Modifier.height(12.dp))
 
@@ -210,8 +245,6 @@ fun EncuentranosScreen(
                 }
             }
 
-            val publicacionSeleccionadaViewModel: PublicacionSeleccionadaViewModel = viewModel()
-
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -224,23 +257,26 @@ fun EncuentranosScreen(
                 )
             ) {
                 items(publicacionesFiltradas) { publicacion ->
-                    val tipoUpper = publicacion.tipo?.uppercase() ?: "PUBLICACIÓN"
-                    val (colorTexto, colorFondo) = when (tipoUpper) {
-                        "PERDIDA", "PERDIDO" -> Pair(
+                    val categoria = resolverCategoriaPublicacion(publicacion)
+                    val etiqueta = etiquetaVisibleCategoria(categoria)
+
+                    val (colorTexto, colorFondo) = when (categoria) {
+                        "PERDIDO" -> Pair(
                             Color(0xFF6A1B9A),
                             Color(0xFFEDE7F6)
                         )
-
-                        "ENCONTRADO", "ENCONTRADA" -> Pair(
+                        "ENCONTRADO" -> Pair(
                             Color(0xFF2E7D32),
                             Color(0xFFE8F5E9)
                         )
-
-                        "ADOPCIÓN" -> Pair(
+                        "AVISTAMIENTO" -> Pair(
+                            Color(0xFFEF6C00),
+                            Color(0xFFFFF3E0)
+                        )
+                        "ADOPCION" -> Pair(
                             Color(0xFF0288D1),
                             Color(0xFFE3F2FD)
                         )
-
                         else -> Pair(
                             MaterialTheme.colorScheme.primary,
                             MaterialTheme.colorScheme.surfaceVariant
@@ -283,7 +319,7 @@ fun EncuentranosScreen(
                                     color = colorFondo
                                 ) {
                                     Text(
-                                        text = publicacion.tipo ?: "PUBLICACIÓN",
+                                        text = etiqueta,
                                         color = colorTexto,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         fontSize = 11.sp,
@@ -298,7 +334,11 @@ fun EncuentranosScreen(
                                     text = if (tieneNombre) {
                                         publicacion.nombreMascota
                                     } else {
-                                        if (tipoUpper == "ADOPCIÓN") "Mascota en Adopción" else (publicacion.especie ?: "Mascota")
+                                        when (categoria) {
+                                            "ADOPCION" -> "Mascota en Adopción"
+                                            "AVISTAMIENTO" -> "Avistamiento de ${publicacion.especie ?: "Mascota"}"
+                                            else -> publicacion.especie ?: "Mascota"
+                                        }
                                     },
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,

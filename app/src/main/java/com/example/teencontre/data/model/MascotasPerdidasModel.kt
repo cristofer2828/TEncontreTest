@@ -22,8 +22,11 @@ data class MascotasPerdidasModel(
     @SerializedName("Descripcion") val descripcion: String = "",
     @SerializedName("Contacto") val contacto: String = "",
     @SerializedName("Telefono") val telefono: String = "",
-    @SerializedName("Correo") val correo: String = ""
-){
+    @SerializedName("Correo") val correo: String = "",
+
+    // NUEVO: Estado de la publicación ('Perdido' o 'Encontrado')
+    @SerializedName("Estado") val estado: String? = "Perdido"
+) {
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

@@ -60,8 +60,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-
-private val FigmaGreen = Color(0xFF4CAF50)
+private val FigmaOrange = Color(0xFFEF6C00)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -184,7 +183,7 @@ fun WizardAvistamientoAnuncio(onBackToSelector: () -> Unit) {
                             modifier = Modifier.fillMaxSize()
                         ) {
                             drawArc(
-                                color = FigmaGreen,
+                                color = FigmaOrange,
                                 startAngle = unCuartoDeVuelta,
                                 sweepAngle = 360f * proporcionProgreso,
                                 useCenter = false,
@@ -206,7 +205,7 @@ fun WizardAvistamientoAnuncio(onBackToSelector: () -> Unit) {
                 fontWeight = FontWeight.Black,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Start,
-                color = if (step <= totalSteps) FigmaGreen else MaterialTheme.colorScheme.onBackground
+                color = if (step <= totalSteps) FigmaOrange else MaterialTheme.colorScheme.onBackground
             )
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -442,17 +441,17 @@ fun SelectorDobleAvistamiento(
                         .height(48.dp)
                         .border(
                             width = 1.dp,
-                            color = if (isSel) FigmaGreen else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                            color = if (isSel) FigmaOrange else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
                             shape = shape
                         )
                         .clip(shape)
                         .clickable(role = Role.RadioButton) { onSelect(op) }
-                        .background(if (isSel) FigmaGreen.copy(alpha = 0.12f) else Color.Transparent),
+                        .background(if (isSel) FigmaOrange.copy(alpha = 0.12f) else Color.Transparent),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = op,
-                        color = if (isSel) FigmaGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isSel) FigmaOrange else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -649,7 +648,7 @@ fun PasoUbicacionAvistamiento(
                 .height(50.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = FigmaGreen
+                contentColor = FigmaOrange
             )
         ) {
             Text("Seleccionar ubicación en el mapa", fontWeight = FontWeight.SemiBold)
@@ -658,7 +657,7 @@ fun PasoUbicacionAvistamiento(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "Ubicación seleccionada correctamente",
-                color = FigmaGreen,
+                color = FigmaOrange,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -684,7 +683,7 @@ fun PasoUbicacionAvistamiento(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                focusedBorderColor = FigmaGreen,
+                focusedBorderColor = FigmaOrange,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                 focusedTextColor = MaterialTheme.colorScheme.onBackground,
                 unfocusedTextColor = MaterialTheme.colorScheme.onBackground
@@ -711,7 +710,7 @@ fun PasoUbicacionAvistamiento(
                     datePickerState.selectedDateMillis?.let { onFecha(it) }
                     showDatePicker = false
                 }) {
-                    Text("Aceptar", fontWeight = FontWeight.Bold, color = FigmaGreen)
+                    Text("Aceptar", fontWeight = FontWeight.Bold, color = FigmaOrange)
                 }
             },
             dismissButton = {
@@ -759,7 +758,7 @@ fun PasoUbicacionAvistamiento(
                         .fillMaxWidth()
                         .height(46.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = FigmaGreen,
+                        containerColor = FigmaOrange,
                         contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(24.dp)
@@ -884,7 +883,7 @@ fun PasoContactoAvistamiento(
                     datosPublicosAceptados = nuevoValor
                     onAccepted(nuevoValor && terminosAceptados)
                 },
-                colors = CheckboxDefaults.colors(checkedColor = FigmaGreen)
+                colors = CheckboxDefaults.colors(checkedColor = FigmaOrange)
             )
             Text(
                 text = "Acepto que mis datos se publiquen con fines de ayuda animal.",
@@ -901,7 +900,7 @@ fun PasoContactoAvistamiento(
                     terminosAceptados = nuevoValor
                     onAccepted(datosPublicosAceptados && nuevoValor)
                 },
-                colors = CheckboxDefaults.colors(checkedColor = FigmaGreen)
+                colors = CheckboxDefaults.colors(checkedColor = FigmaOrange)
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -916,7 +915,7 @@ fun PasoContactoAvistamiento(
                     text = "Términos de Usuario",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = FigmaGreen,
+                    color = FigmaOrange,
                     modifier = Modifier.clickable { mostrarModalTerminos = true }
                 )
                 Text(
@@ -1028,7 +1027,7 @@ fun PantallaHechoAvistamiento(onFinished: () -> Unit) {
         Icon(
             imageVector = Icons.Default.CheckCircle,
             contentDescription = "Éxito",
-            tint = FigmaGreen,
+            tint = FigmaOrange,
             modifier = Modifier.size(96.dp)
         )
         Spacer(Modifier.height(24.dp))
@@ -1053,7 +1052,7 @@ fun PantallaHechoAvistamiento(onFinished: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = FigmaGreen),
+            colors = ButtonDefaults.buttonColors(containerColor = FigmaOrange),
             shape = RoundedCornerShape(12.dp)
         ) {
             Text("Volver al Inicio", color = Color.White, fontWeight = FontWeight.Bold)
@@ -1080,7 +1079,7 @@ fun NavigationButtonsAvistamiento(
             onClick = onNext,
             enabled = botonHabilitado,
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (botonHabilitado) FigmaGreen else MaterialTheme.colorScheme.surfaceVariant,
+                containerColor = if (botonHabilitado) FigmaOrange else MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = if (botonHabilitado) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
             ),
             modifier = Modifier
@@ -1107,7 +1106,7 @@ fun NavigationButtonsAvistamiento(
             ) {
                 Text(
                     text = "Omitir",
-                    color = FigmaGreen,
+                    color = FigmaOrange,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
@@ -1150,7 +1149,7 @@ fun OmitirFotoDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = FigmaGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = FigmaOrange),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text("Añadir foto", fontWeight = FontWeight.Bold)
@@ -1206,7 +1205,7 @@ fun OmitirDescDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = FigmaGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = FigmaOrange),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text("Escribir detalles", fontWeight = FontWeight.Bold)

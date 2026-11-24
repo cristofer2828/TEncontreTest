@@ -14,7 +14,7 @@ data class MostrarPublicaciones(
     @SerializedName("tipo")
     val tipo: String? = null,
 
-    // NUEVO: Estado proveniente de vw_Publicaciones (ej. "Perdido", "Encontrado", "Avistamiento", "Adopcion")
+    // Estado proveniente de vw_Publicaciones (ej. "Perdido", "Encontrado", "Avistamiento", "Adopcion")
     @SerializedName("Estado")
     val estado: String? = null,
 
@@ -46,6 +46,9 @@ data class MostrarPublicaciones(
     @SerializedName("FechaRegistro")
     val fechaRegistro: String? = null,
 
+    @SerializedName("FechaEncontrado")
+    val fechaEncontrado: String? = null,
+
     @SerializedName("vacunado")
     val vacunado: Any? = null,
 
@@ -66,7 +69,4 @@ data class MostrarPublicaciones(
 
     @SerializedName("Telefono")
     val telefono: String? = null,
-
-    @SerializedName("Correo")
-    val correo: String? = null
 )

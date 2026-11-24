@@ -2,97 +2,95 @@ package com.example.teencontre.screens
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.location.Geocoder
 import android.net.Uri
+import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.SimpleDateFormat
-import java.util.Date
-import okhttp3.RequestBody.Companion.toRequestBody
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import coil.compose.rememberAsyncImagePainter
-import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
-import com.google.android.gms.maps.model.LatLng
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.rememberAsyncImagePainter
+import com.example.teencontre.data.local.DatabaseHelper
+import com.example.teencontre.data.model.BaseUser
+import com.example.teencontre.data.model.MascotasPerdidasModel
+import com.example.teencontre.data.model.Organizacion
+import com.example.teencontre.data.model.Usuario
+import com.example.teencontre.data.remote.RetrofitClient
+import com.example.teencontre.sharedprefs.PreferenceManager
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.MapView
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MarkerOptions
-import android.location.Geocoder
-import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
-import androidx.compose.ui.text.TextStyle
-
-// IMPORTACIONES DE TU CONFIGURACIÓN DE BASE DE DATOS
-import com.example.teencontre.data.local.DatabaseHelper
-import com.example.teencontre.data.model.MascotasPerdidasModel
-import com.example.teencontre.data.remote.RetrofitClient
-import com.example.teencontre.sharedprefs.PreferenceManager
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
-import okhttp3.RequestBody
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.CoroutineScope
-import androidx.compose.ui.platform.LocalLocale
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-//imports para fotos
-
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import androidx.compose.runtime.Composable
-import com.example.teencontre.data.model.BaseUser
-import com.example.teencontre.data.model.Organizacion
-import com.example.teencontre.data.model.Usuario
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 @SuppressLint("CoroutineCreationDuringComposition")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
-
     val context = LocalContext.current
-    val prefs = remember {
-        PreferenceManager(context)
-    }
-
+    val prefs = remember { PreferenceManager(context) }
     val usuario = prefs.getLoggedUser()
-    val sharedPreferences = remember { context.getSharedPreferences("UserPrefs", Context.MODE_PRIVATE) }
     val dbHelper = remember { DatabaseHelper(context) }
-    val coroutineScope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
+
     var step by remember { mutableIntStateOf(1) }
     val totalSteps = 5
+    var isPublishing by remember { mutableStateOf(false) }
+    var publishError by remember { mutableStateOf<String?>(null) }
+
     // --- ESTADOS DE LOS DATOS RECOGIDOS ---
     var nombreMascota by remember { mutableStateOf("") }
     var razaMascota by remember { mutableStateOf("") }
@@ -104,11 +102,9 @@ fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
     var description by remember { mutableStateOf("") }
     var selectedDate by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var selectedPhotos by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    val scope = rememberCoroutineScope()
 
     val usuarioActual = usuario as? BaseUser
 
-// Extraemos el Nombre (mapeando según la clase)
     var contactName by remember(usuarioActual) {
         mutableStateOf(
             when (usuarioActual) {
@@ -119,21 +115,16 @@ fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
         )
     }
 
-// 🔥 ¡AHORA SÍ! Ambos tienen teléfono asignado directamente
     var contactPhone by remember(usuarioActual) {
         mutableStateOf(
             when (usuarioActual) {
                 is Usuario -> usuarioActual.telefono
-                is Organizacion -> usuarioActual.telefono // 👈 Ahora jalará el teléfono de la ORG
+                is Organizacion -> usuarioActual.telefono
                 else -> ""
             }
         )
     }
 
-// Ambos heredan el email de BaseUser
-    var contactEmail by remember(usuarioActual) {
-        mutableStateOf(usuarioActual?.email ?: "")
-    }
     var acceptedTerms by remember { mutableStateOf(false) }
 
     // Estados para controlar los Bottom Sheets de omisión
@@ -141,16 +132,15 @@ fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
     var showOmitirDescSheet by remember { mutableStateOf(false) }
     var showConfirmarDireccionSheet by remember { mutableStateOf(false) }
 
-    val sdf = SimpleDateFormat(
-        "yyyy-MM-dd",
-        LocalLocale.current.platformLocale
-    )
+    val sdf = remember {
+        SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    }
+
     if (showMapPicker) {
         SeleccionarUbicacionScreen(
             onConfirmar = { latLng ->
                 selectedLatLng = latLng
                 location = "Obteniendo ubicación..."
-
                 scope.launch {
                     val direccion = obtenerDireccionDesdeCoordenadas(context, latLng)
                     location = direccion
@@ -163,6 +153,7 @@ fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
         )
         return
     }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
@@ -176,14 +167,17 @@ fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
         ) {
             Spacer(modifier = Modifier.height(20.dp))
 
-            // --- BARRA SUPERIOR (CÍRCULO GRANDE Y CENTRADO + FLECHA FLOTANTE ADAPTABLE) ---
+            // --- BARRA SUPERIOR ---
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                // Flecha Atrás
                 IconButton(
-                    onClick = { if (step > 1 && step <= totalSteps) step-- else onBackToSelector() },
+                    onClick = {
+                        if (!isPublishing) {
+                            if (step > 1 && step <= totalSteps) step-- else onBackToSelector()
+                        }
+                    },
                     modifier = Modifier.align(Alignment.CenterStart)
                 ) {
                     Icon(
@@ -194,7 +188,6 @@ fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
                     )
                 }
 
-                // Indicador circular de progreso
                 if (step <= totalSteps) {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -209,7 +202,7 @@ fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
                         val colorPrimario = MaterialTheme.colorScheme.primary
                         val unCuartoDeVuelta = -90f
                         val proporcionProgreso = step.toFloat() / totalSteps.toFloat()
-                        androidx.compose.foundation.Canvas(
+                        Canvas(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             drawArc(
@@ -217,9 +210,9 @@ fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
                                 startAngle = unCuartoDeVuelta,
                                 sweepAngle = 360f * proporcionProgreso,
                                 useCenter = false,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                style = Stroke(
                                     width = 6.dp.toPx(),
-                                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                    cap = StrokeCap.Round
                                 )
                             )
                         }
@@ -265,214 +258,141 @@ fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
                     )
                     4 -> PasoDescripcion(description) { description = it }
                     5 -> PasoContacto(
-                        nombre = contactName, telefono = contactPhone, correo = contactEmail, aceptado = acceptedTerms,
+                        nombre = contactName,
+                        telefono = contactPhone,
+                        aceptado = acceptedTerms,
                         onAceptado = { acceptedTerms = it }
                     )
                     6 -> PantallaHecho(onBackToSelector)
                 }
             }
 
+            if (publishError != null && step <= totalSteps) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = publishError ?: "",
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             // --- BOTONES DE NAVEGACIÓN ---
             if (step in 1..totalSteps) {
                 Spacer(modifier = Modifier.height(40.dp))
 
-                // === AÑADIDO: Lógica para validar que los pasos obligatorios no estén vacíos ===
                 val isCurrentStepValid = when (step) {
                     1 -> nombreMascota.isNotBlank()
-                    2 -> selectedPhotos.isNotEmpty() // 'Siguiente' solo se activa si hay fotos. Si no, debe usar 'Omitir'.
+                    2 -> selectedPhotos.isNotEmpty()
                     3 -> selectedLatLng != null && location.isNotBlank() && location != "Obteniendo ubicación..."
-                    4 -> description.isNotBlank()    // 'Siguiente' solo se activa si escribe algo. Si no, debe usar 'Omitir'.
-                    5 -> contactName.isNotBlank() && contactPhone.isNotBlank() && contactEmail.isNotBlank()
+                    4 -> description.isNotBlank()
+                    5 -> contactName.isNotBlank() && contactPhone.isNotBlank() && !isPublishing
                     else -> false
                 }
 
                 NavigationButtons(
                     step = step,
                     accepted = acceptedTerms,
-                    isNextEnabled = isCurrentStepValid, // <=== AÑADIDO
+                    isNextEnabled = isCurrentStepValid,
                     onNext = {
+                        publishError = null
                         if (step == 3) {
                             showConfirmarDireccionSheet = true
                         } else if (step < totalSteps) {
                             step++
                         } else {
-                            var fotoBytes: ByteArray? = null
-
-                            if (selectedPhotos.isNotEmpty()) {
-                                try {
-                                    val inputStream =
-                                        context.contentResolver.openInputStream(
-                                            selectedPhotos[0]
-                                        )
-                                    fotoBytes =
-                                        inputStream?.readBytes()
-                                    inputStream?.close()
-                                } catch (e: Exception) {
-                                    e.printStackTrace()
-                                }
+                            val fotoBytes: ByteArray? = if (selectedPhotos.isNotEmpty()) {
+                                uriToByteArray(context, selectedPhotos[0])
+                            } else {
+                                null
                             }
 
                             val mascotaReportada = MascotasPerdidasModel(
                                 id = 0,
                                 idUsuario = usuario?.id ?: 0,
-                                nombreM = nombreMascota,
+                                nombreM = nombreMascota.trim(),
                                 especie = petType,
                                 genero = gender,
-                                raza = razaMascota,
+                                raza = razaMascota.trim(),
                                 foto = fotoBytes,
                                 fecha = sdf.format(Date(selectedDate)),
-                                lugar = location,
-                                descripcion = description,
-                                contacto = contactName,
-                                telefono = contactPhone,
-                                correo = contactEmail
+                                lugar = location.trim(),
+                                descripcion = description.trim(),
+                                contacto = contactName.trim(),
+                                telefono = contactPhone.trim(),
+                                estado = "Perdido",
+                                fechaEncontrado = null
                             )
 
-                            // Guardado en SQLite local
                             val resultadoLocal = dbHelper.insertPerdido(mascotaReportada)
+                            if (resultadoLocal <= -1) {
+                                publishError = "No se pudo guardar la publicación localmente."
+                                return@NavigationButtons
+                            }
 
-                            if (resultadoLocal > -1) {
-                                step = 6 // Cambia al frame de éxito
+                            isPublishing = true
+                            scope.launch {
+                                try {
+                                    val textType = "text/plain".toMediaTypeOrNull()
+                                    val imageType = "image/jpeg".toMediaTypeOrNull()
 
-                                CoroutineScope(Dispatchers.IO).launch {
+                                    val idUsuarioPart = mascotaReportada.idUsuario.toString().toRequestBody(textType)
+                                    val nombreMPart = mascotaReportada.nombreM.toRequestBody(textType)
+                                    val especiePart = mascotaReportada.especie.toRequestBody(textType)
+                                    val generoPart = mascotaReportada.genero.toRequestBody(textType)
+                                    val razaPart = mascotaReportada.raza.toRequestBody(textType)
+                                    val fechaPart = mascotaReportada.fecha.toRequestBody(textType)
+                                    val lugarPart = mascotaReportada.lugar.toRequestBody(textType)
+                                    val descPart = mascotaReportada.descripcion.toRequestBody(textType)
+                                    val contactoPart = mascotaReportada.contacto.toRequestBody(textType)
+                                    val telefonoPart = mascotaReportada.telefono.toRequestBody(textType)
 
-                                    try {
-
-                                        val textType = "text/plain".toMediaTypeOrNull()
-                                        val imageType = "image/jpeg".toMediaTypeOrNull()
-
-                                        // Campos de texto
-                                        val idUsuarioPart = RequestBody.create(
-                                            textType,
-                                            mascotaReportada.idUsuario.toString()
-                                        )
-
-                                        val nombreMPart = RequestBody.create(
-                                            textType,
-                                            mascotaReportada.nombreM
-                                        )
-
-                                        val especiePart = RequestBody.create(
-                                            textType,
-                                            mascotaReportada.especie
-                                        )
-
-                                        val generoPart = RequestBody.create(
-                                            textType,
-                                            mascotaReportada.genero
-                                        )
-
-                                        val razaPart = RequestBody.create(
-                                            textType,
-                                            mascotaReportada.raza
-                                        )
-
-                                        val fechaPart = RequestBody.create(
-                                            textType,
-                                            mascotaReportada.fecha
-                                        )
-
-                                        val lugarPart = RequestBody.create(
-                                            textType,
-                                            mascotaReportada.lugar
-                                        )
-
-                                        val descPart = RequestBody.create(
-                                            textType,
-                                            mascotaReportada.descripcion
-                                        )
-
-                                        val contactoPart = RequestBody.create(
-                                            textType,
-                                            mascotaReportada.contacto
-                                        )
-
-                                        val telefonoPart = RequestBody.create(
-                                            textType,
-                                            mascotaReportada.telefono
-                                        )
-
-                                        val correoPart = RequestBody.create(
-                                            textType,
-                                            mascotaReportada.correo
-                                        )
-
-                                        // Foto
-
-                                        val fotoPart = (mascotaReportada.foto as? ByteArray)?.let { bytes ->
-                                            val requestFile = bytes.toRequestBody(imageType) // O RequestBody.create(bytes, imageType)
-
-                                            MultipartBody.Part.createFormData(
-                                                "foto",
-                                                "mascota.jpg",
-                                                requestFile
-                                            )
-                                        }
-
-                                        Log.d(
-                                            "AZURE",
-                                            "Enviando publicación..."
-                                        )
-
-                                        val response =
-                                            RetrofitClient.instance.subirPerdido(
-
-                                                idUsuarioPart,
-                                                nombreMPart,
-                                                especiePart,
-                                                generoPart,
-                                                razaPart,
-
-                                                fotoPart,
-
-                                                fechaPart,
-                                                lugarPart,
-                                                descPart,
-                                                contactoPart,
-                                                telefonoPart,
-                                                correoPart
-                                            )
-
-                                        if (response.isSuccessful) {
-
-                                            Log.d(
-                                                "AZURE",
-                                                "Publicación guardada correctamente"
-                                            )
-
-                                        } else {
-
-                                            Log.e(
-                                                "AZURE",
-                                                "Código HTTP: ${response.code()}"
-                                            )
-
-                                            Log.e(
-                                                "AZURE",
-                                                response.errorBody()?.string()
-                                                    ?: "Sin detalle del servidor"
-                                            )
-                                        }
-
-                                    } catch (e: Exception) {
-
-                                        Log.e(
-                                            "AZURE",
-                                            "Error: ${e.message}"
-                                        )
-
-                                        e.printStackTrace()
+                                    val fotoPart = (mascotaReportada.foto as? ByteArray)?.let { bytes ->
+                                        val requestFile = bytes.toRequestBody(imageType)
+                                        MultipartBody.Part.createFormData("foto", "mascota.jpg", requestFile)
                                     }
+
+                                    Log.d("AZURE", "Enviando publicación de mascota perdida...")
+                                    val response = withContext(Dispatchers.IO) {
+                                        RetrofitClient.instance.subirPerdido(
+                                            idUsuarioPart,
+                                            nombreMPart,
+                                            especiePart,
+                                            generoPart,
+                                            razaPart,
+                                            fotoPart,
+                                            fechaPart,
+                                            lugarPart,
+                                            descPart,
+                                            contactoPart,
+                                            telefonoPart
+                                        )
+                                    }
+
+                                    if (response.isSuccessful) {
+                                        Log.d("AZURE", "Publicación guardada correctamente en Azure")
+                                        step = 6
+                                    } else {
+                                        val detalleError = response.errorBody()?.string() ?: "Sin detalle del servidor"
+                                        Log.e("AZURE", "Código HTTP: ${response.code()} - $detalleError")
+                                        publishError = "Se guardó local, pero falló en el servidor (HTTP ${response.code()})."
+                                    }
+                                } catch (e: Exception) {
+                                    Log.e("AZURE", "Error al subir perdido: ${e.message}", e)
+                                    publishError = "Error de conexión al publicar: ${e.localizedMessage ?: "intenta de nuevo"}"
+                                } finally {
+                                    isPublishing = false
                                 }
-                            } else {
-                                println("Error al insertar de manera local en SQLite")
                             }
                         }
                     },
-                    onBack = { if (step > 1) step-- else onBackToSelector() },
+                    onBack = { if (!isPublishing) { if (step > 1) step-- else onBackToSelector() } },
                     onOmit = {
-                        if (step == 2) showOmitirFotoSheet = true
-                        if (step == 4) showOmitirDescSheet = true
+                        if (!isPublishing) {
+                            if (step == 2) showOmitirFotoSheet = true
+                            if (step == 4) showOmitirDescSheet = true
+                        }
                     }
                 )
                 Spacer(modifier = Modifier.height(24.dp))
@@ -480,7 +400,6 @@ fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
         }
     }
 
-    // --- DESPLIEGUE DE HOJAS EMERGENTES DE OMISIÓN ---
     if (showOmitirFotoSheet) {
         OmitirFotoSheet(
             onDismiss = { showOmitirFotoSheet = false },
@@ -490,6 +409,7 @@ fun WizardMascotaPerdida(onBackToSelector: () -> Unit) {
             }
         )
     }
+
     if (showOmitirDescSheet) {
         OmitirDescripcionSheet(
             onDismiss = { showOmitirDescSheet = false },
@@ -515,17 +435,15 @@ fun NavigationButtons(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Lógica combinada de habilitación
         val botonHabilitado = isNextEnabled && (step != 5 || accepted)
-
         Button(
             onClick = onNext,
             enabled = botonHabilitado,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF5E4BCE),       // Color cuando está activo
+                containerColor = Color(0xFF5E4BCE),
                 contentColor = Color.White,
-                disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), // Gris estándar M3
-                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)    // Texto gris tenue M3
+                disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -540,8 +458,7 @@ fun NavigationButtons(
         }
 
         if (step == 2 || step == 4) {
-            Spacer(modifier = Modifier.height(4.dp)) // Ajustado para mantener consistencia visual con M3
-
+            Spacer(modifier = Modifier.height(4.dp))
             Button(
                 onClick = onOmit,
                 colors = ButtonDefaults.buttonColors(
@@ -553,7 +470,7 @@ fun NavigationButtons(
                     .height(48.dp)
                     .border(
                         1.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), // Copia idéntica a tus inputs
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                         RoundedCornerShape(12.dp)
                     ),
                 elevation = ButtonDefaults.buttonElevation(0.dp)
@@ -570,46 +487,50 @@ fun NavigationButtons(
 
 @Composable
 fun PasoMascota(
-    nombre: String, raza: String, type: String, gen: String,
-    onNombre: (String) -> Unit, onRaza: (String) -> Unit,
-    onType: (String) -> Unit, onGen: (String) -> Unit
+    nombre: String,
+    raza: String,
+    type: String,
+    gen: String,
+    onNombre: (String) -> Unit,
+    onRaza: (String) -> Unit,
+    onType: (String) -> Unit,
+    onGen: (String) -> Unit
 ) {
-    // 1. Añadimos el modificador verticalScroll con rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()) // <-- Esto activa el Scroll vertical
-            .padding(bottom = 16.dp) // Espacio extra al final para que no pegue con el borde de la pantalla
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 16.dp)
     ) {
         Text("¿Qué mascota es?", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onBackground)
         Text("Por favor, indique el tipo y sexo de su mascota", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-
         Spacer(Modifier.height(24.dp))
-
         Text("Nombre de la mascota", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onBackground)
         OutlinedTextField(
-            value = nombre, onValueChange = onNombre,
+            value = nombre,
+            onValueChange = onNombre,
             placeholder = { Text("Nombre", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)) },
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            shape = RoundedCornerShape(8.dp), singleLine = true,
+            shape = RoundedCornerShape(8.dp),
+            singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = MaterialTheme.colorScheme.onBackground,
                 unfocusedTextColor = MaterialTheme.colorScheme.onBackground
             )
         )
-
         Spacer(Modifier.height(12.dp))
         SelectorDoble("Mascota", "Perro" to "Gato", type, onType)
         Spacer(Modifier.height(12.dp))
         SelectorDoble("Género", "Hembra" to "Macho", gen, onGen)
         Spacer(Modifier.height(12.dp))
-
         Text("Raza", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onBackground)
         OutlinedTextField(
-            value = raza, onValueChange = onRaza,
+            value = raza,
+            onValueChange = onRaza,
             placeholder = { Text("Raza de la mascota", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)) },
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            shape = RoundedCornerShape(8.dp), singleLine = true,
+            shape = RoundedCornerShape(8.dp),
+            singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = MaterialTheme.colorScheme.onBackground,
                 unfocusedTextColor = MaterialTheme.colorScheme.onBackground
@@ -627,7 +548,8 @@ fun SelectorDoble(label: String, opciones: Pair<String, String>, seleccionado: S
                 val isSel = seleccionado == op
                 Box(
                     Modifier
-                        .weight(1f).height(48.dp)
+                        .weight(1f)
+                        .height(48.dp)
                         .border(1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
                         .clickable { onSelect(op) }
                         .background(if (isSel) MaterialTheme.colorScheme.primary.copy(0.12f) else Color.Transparent, RoundedCornerShape(10.dp)),
@@ -643,12 +565,10 @@ fun SelectorDoble(label: String, opciones: Pair<String, String>, seleccionado: S
 @Composable
 fun PasoFoto(photos: List<Uri>, onPhotosChanged: (List<Uri>) -> Unit) {
     val context = LocalContext.current
-
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
         if (uris.isNotEmpty()) {
-            // Procesamos y comprimimos cada foto antes de añadirla a la lista
             val procesadas = uris.mapNotNull { uri ->
                 comprimirImagenGaleria(context, uri)
             }
@@ -717,14 +637,14 @@ fun PasoFoto(photos: List<Uri>, onPhotosChanged: (List<Uri>) -> Unit) {
                                 .fillMaxSize()
                                 .padding(4.dp)
                                 .clip(RoundedCornerShape(6.dp)),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                            contentScale = ContentScale.Crop
                         )
                         IconButton(
                             onClick = { onPhotosChanged(photos.filter { it != uri }) },
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .size(24.dp)
-                                .background(Color(0xCC000000), androidx.compose.foundation.shape.CircleShape)
+                                .background(Color(0xCC000000), CircleShape)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
@@ -740,52 +660,39 @@ fun PasoFoto(photos: List<Uri>, onPhotosChanged: (List<Uri>) -> Unit) {
     }
 }
 
-/**
- * Toma la URI original de la galería, reduce sus dimensiones si excede los 1024px,
- * la comprime al 80% en formato JPEG y la guarda en el almacenamiento interno de la app.
- * Retorna la nueva URI del archivo optimizado.
- */
 fun comprimirImagenGaleria(context: Context, uri: Uri): Uri? {
     return try {
         val contentResolver = context.contentResolver
-
-        // 1. Obtener dimensiones originales sin cargar la foto completa a la RAM
         var inputStream: InputStream? = contentResolver.openInputStream(uri)
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeStream(inputStream, null, options)
         inputStream?.close()
 
-        // 2. Calcular escala de reducción (Max 1024px)
-        val MAX_SIZE = 1024f
+        val maxSize = 1024f
         var scale = 1
-        if (options.outHeight > MAX_SIZE || options.outWidth > MAX_SIZE) {
+        if (options.outHeight > maxSize || options.outWidth > maxSize) {
             val base = Math.max(options.outHeight, options.outWidth).toDouble()
-            scale = Math.pow(2.0, Math.round(Math.log(MAX_SIZE / base) / Math.log(0.5)).toInt().toDouble()).toInt()
+            scale = Math.pow(2.0, Math.round(Math.log(maxSize / base) / Math.log(0.5)).toInt().toDouble()).toInt()
         }
 
-        // 3. Decodificar la imagen real aplicando la escala calculada
         val decodeOptions = BitmapFactory.Options().apply { inSampleSize = scale }
         inputStream = contentResolver.openInputStream(uri)
         val bitmap = BitmapFactory.decodeStream(inputStream, null, decodeOptions)
         inputStream?.close()
 
-        // 4. Guardar el bitmap optimizado en la caché local segura de la aplicación
         val file = File(context.cacheDir, "mascota_${UUID.randomUUID()}.jpg")
-        val outputStream = FileOutputStream(file)
-
-        // Comprime al 80% de calidad JPEG (Reduce drásticamente los MB a KB)
-        bitmap?.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)
-        outputStream.flush()
-        outputStream.close()
-
-        // Retornamos la URI del archivo local optimizado
+        FileOutputStream(file).use { outputStream ->
+            bitmap?.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)
+            outputStream.flush()
+        }
         Uri.fromFile(file)
     } catch (e: Exception) {
         e.printStackTrace()
         null
     }
 }
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PasoUbicacion(
     lugar: String,
@@ -797,12 +704,11 @@ fun PasoUbicacion(
     onOpenMap: () -> Unit,
     onDireccionConfirmada: () -> Unit,
     onDismissModal: () -> Unit
-){
+) {
     var showDatePicker by remember { mutableStateOf(false) }
-
     val dateFormatter = remember {
-        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).apply {
-            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
         }
     }
 
@@ -820,7 +726,6 @@ fun PasoUbicacion(
             fontSize = 14.sp,
             lineHeight = 18.sp
         )
-
         Spacer(modifier = Modifier.height(20.dp))
         Text(
             text = "Fecha de extravío",
@@ -844,7 +749,7 @@ fun PasoUbicacion(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val formattedDate = dateFormatter.format(java.util.Date(fecha))
+                val formattedDate = dateFormatter.format(Date(fecha))
                 Text(
                     text = formattedDate,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -865,7 +770,6 @@ fun PasoUbicacion(
             color = MaterialTheme.colorScheme.onBackground
         )
         Spacer(Modifier.height(12.dp))
-
         OutlinedButton(
             onClick = onOpenMap,
             modifier = Modifier.fillMaxWidth().height(50.dp),
@@ -873,7 +777,6 @@ fun PasoUbicacion(
         ) {
             Text("Seleccionar ubicación en el mapa")
         }
-
         if (selectedLatLng != null) {
             Spacer(Modifier.height(8.dp))
             Text(
@@ -884,7 +787,6 @@ fun PasoUbicacion(
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
-
         OutlinedTextField(
             value = lugar,
             onValueChange = onLugar,
@@ -897,10 +799,10 @@ fun PasoUbicacion(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 80.dp, max = 150.dp), // Permite expandirse si la dirección es larga
+                .heightIn(min = 80.dp, max = 150.dp),
             shape = RoundedCornerShape(8.dp),
-            singleLine = false, // Permite que el texto tenga varias líneas
-            maxLines = 5,       // Ajusta según lo que quieras mostrar
+            singleLine = false,
+            maxLines = 5,
             textStyle = TextStyle(fontSize = 16.sp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -914,22 +816,18 @@ fun PasoUbicacion(
     }
 
     if (showDatePicker) {
-        // Usamos rememberDatePickerState pasándole una implementación de SelectableDates
         val datePickerState = rememberDatePickerState(
             initialSelectedDateMillis = fecha,
             selectableDates = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-                    // Solo permite fechas menores o iguales a la fecha/hora actual
                     return utcTimeMillis <= System.currentTimeMillis()
                 }
 
                 override fun isSelectableYear(year: Int): Boolean {
-                    // Opcional: puedes limitar los años si lo deseas
-                    return year <= java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+                    return year <= Calendar.getInstance().get(Calendar.YEAR)
                 }
             }
         )
-
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
@@ -969,9 +867,7 @@ fun PasoUbicacion(
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
-
                 Spacer(modifier = Modifier.height(10.dp))
-
                 Text(
                     text = "Una dirección incorrecta reducirá la efectividad de su solicitud de mascota.",
                     fontSize = 14.sp,
@@ -979,9 +875,7 @@ fun PasoUbicacion(
                     textAlign = TextAlign.Center,
                     lineHeight = 20.sp
                 )
-
                 Spacer(modifier = Modifier.height(24.dp))
-
                 Button(
                     onClick = onDireccionConfirmada,
                     modifier = Modifier
@@ -995,9 +889,7 @@ fun PasoUbicacion(
                 ) {
                     Text("Sí, correcto", fontWeight = FontWeight.Medium, fontSize = 15.sp)
                 }
-
                 Spacer(modifier = Modifier.height(8.dp))
-
                 Button(
                     onClick = onDismissModal,
                     modifier = Modifier
@@ -1011,7 +903,6 @@ fun PasoUbicacion(
                 ) {
                     Text("No, quiero cambiar", fontWeight = FontWeight.Medium, fontSize = 15.sp)
                 }
-
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
@@ -1024,9 +915,9 @@ fun PasoDescripcion(descripcion: String, onDescripcion: (String) -> Unit) {
         Text("Descripción adicional", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onBackground)
         Text("Describe características particulares (collares, cicatrices, temperamento)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         Spacer(Modifier.height(24.dp))
-
         OutlinedTextField(
-            value = descripcion, onValueChange = onDescripcion,
+            value = descripcion,
+            onValueChange = onDescripcion,
             placeholder = { Text("Ej: Lleva un collar rojo. Es asustadiza pero no agresiva...", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)) },
             modifier = Modifier.fillMaxWidth().height(140.dp),
             shape = RoundedCornerShape(8.dp),
@@ -1041,19 +932,19 @@ fun PasoDescripcion(descripcion: String, onDescripcion: (String) -> Unit) {
 
 @Composable
 fun PasoContacto(
-    nombre: String, telefono: String, correo: String, aceptado: Boolean,
+    nombre: String,
+    telefono: String,
+    aceptado: Boolean,
     onAceptado: (Boolean) -> Unit
 ) {
     var terminosAceptados by remember { mutableStateOf(false) }
     var mostrarModalTerminos by remember { mutableStateOf(false) }
-
-    // Estado de scroll para el formulario principal (Evita que el teclado tape los campos)
     val scrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(scrollState) // <- CLAVE 1: Permite deslizar cuando el teclado se abre
+            .verticalScroll(scrollState)
             .padding(bottom = 16.dp)
     ) {
         Text(
@@ -1062,9 +953,7 @@ fun PasoContacto(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 18.sp
         )
-
         Spacer(modifier = Modifier.height(20.dp))
-
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
@@ -1076,7 +965,6 @@ fun PasoContacto(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-
                 Column {
                     Text(
                         text = "Nombre de contacto",
@@ -1084,18 +972,14 @@ fun PasoContacto(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
-
                     Spacer(modifier = Modifier.height(4.dp))
-
                     Text(
                         text = nombre,
                         fontSize = 16.sp,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-
                 HorizontalDivider()
-
                 Column {
                     Text(
                         text = "Teléfono / Celular",
@@ -1103,42 +987,18 @@ fun PasoContacto(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
-
                     Spacer(modifier = Modifier.height(4.dp))
-
                     Text(
                         text = telefono,
                         fontSize = 16.sp,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-
-                HorizontalDivider()
-
-                Column {
-                    Text(
-                        text = "Correo electrónico",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = correo,
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                }
             }
         }
-
         Spacer(Modifier.height(20.dp))
 
         var datosPublicosAceptados by remember { mutableStateOf(aceptado) }
-
-        // Fila optimizada con Weight para evitar desbordamiento horizontal
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -1156,13 +1016,10 @@ fun PasoContacto(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .padding(start = 4.dp)
-                    .weight(1f) // <- CLAVE 2: Fuerza al texto a adaptarse al espacio restante sin empujar la pantalla
+                    .weight(1f)
             )
         }
-
         Spacer(Modifier.height(8.dp))
-
-        // Fila de términos optimizada
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -1174,13 +1031,11 @@ fun PasoContacto(
                     onAceptado(datosPublicosAceptados && nuevoValor)
                 }
             )
-
-            // FlowRow o una sola fila con Wrap permite que los textos no se corten
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .padding(start = 4.dp)
-                    .weight(1f) // <- Mantiene alineado el bloque de texto
+                    .weight(1f)
             ) {
                 Text(
                     text = "Acepto los ",
@@ -1207,13 +1062,12 @@ fun PasoContacto(
         }
     }
 
-    // --- DIÁLOGO DE TÉRMINOS RESPONSIVO ---
     if (mostrarModalTerminos) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = { mostrarModalTerminos = false }) {
+        Dialog(onDismissRequest = { mostrarModalTerminos = false }) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.8f) // <- CLAVE 3: Limita la altura máxima en pantallas pequeñas para que no ocupe todo el alto
+                    .fillMaxHeight(0.8f)
                     .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface
@@ -1246,17 +1100,14 @@ fun PasoContacto(
                             )
                         }
                     }
-
                     Spacer(modifier = Modifier.height(20.dp))
-
-                    // Contenedor interno con Scroll independiente para la lista de términos
                     val scrollTerminos = rememberScrollState()
                     Column(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false) // <- Permite crecer dinámicamente o scrollear si supera el tamaño
-                            .verticalScroll(scrollTerminos) // Un scroll interno evita que los textos queden fuera
+                            .weight(1f, fill = false)
+                            .verticalScroll(scrollTerminos)
                     ) {
                         Text(
                             "1. USO RESPONSABLE: Esta plataforma es exclusivamente para facilitar la adopción y el reencuentro de mascotas.",
@@ -1359,10 +1210,6 @@ fun PantallaHecho(onFinished: () -> Unit) {
     }
 }
 
-// =================================================================
-// COMPONENTES: HOJAS EMERGENTES (BOTTOM SHEETS) ESTILIZADAS
-// =================================================================
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OmitirFotoSheet(onDismiss: () -> Unit, onConfirm: () -> Unit) {
@@ -1384,9 +1231,7 @@ fun OmitirFotoSheet(onDismiss: () -> Unit, onConfirm: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
-
             Spacer(modifier = Modifier.height(10.dp))
-
             Text(
                 text = "Los anuncios con fotos tienen un 80% más de probabilidad de éxito.",
                 fontSize = 14.sp,
@@ -1394,9 +1239,7 @@ fun OmitirFotoSheet(onDismiss: () -> Unit, onConfirm: () -> Unit) {
                 textAlign = TextAlign.Center,
                 lineHeight = 20.sp
             )
-
             Spacer(modifier = Modifier.height(24.dp))
-
             Button(
                 onClick = onDismiss,
                 modifier = Modifier
@@ -1410,9 +1253,7 @@ fun OmitirFotoSheet(onDismiss: () -> Unit, onConfirm: () -> Unit) {
             ) {
                 Text("Añadir foto ahora", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
-
             Spacer(modifier = Modifier.height(8.dp))
-
             Button(
                 onClick = onConfirm,
                 modifier = Modifier
@@ -1426,7 +1267,6 @@ fun OmitirFotoSheet(onDismiss: () -> Unit, onConfirm: () -> Unit) {
             ) {
                 Text("Omitir de todas formas", fontWeight = FontWeight.Medium, fontSize = 15.sp)
             }
-
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
@@ -1453,9 +1293,7 @@ fun OmitirDescripcionSheet(onDismiss: () -> Unit, onConfirm: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
-
             Spacer(modifier = Modifier.height(10.dp))
-
             Text(
                 text = "Detalles como el color del collar o marcas ayudan a diferenciar a tu mascota.",
                 fontSize = 14.sp,
@@ -1463,9 +1301,7 @@ fun OmitirDescripcionSheet(onDismiss: () -> Unit, onConfirm: () -> Unit) {
                 textAlign = TextAlign.Center,
                 lineHeight = 20.sp
             )
-
             Spacer(modifier = Modifier.height(24.dp))
-
             Button(
                 onClick = onDismiss,
                 modifier = Modifier
@@ -1479,9 +1315,7 @@ fun OmitirDescripcionSheet(onDismiss: () -> Unit, onConfirm: () -> Unit) {
             ) {
                 Text("Escribir detalles", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
-
             Spacer(modifier = Modifier.height(8.dp))
-
             Button(
                 onClick = onConfirm,
                 modifier = Modifier
@@ -1495,7 +1329,6 @@ fun OmitirDescripcionSheet(onDismiss: () -> Unit, onConfirm: () -> Unit) {
             ) {
                 Text("Omitir de todas formas", fontWeight = FontWeight.Medium, fontSize = 15.sp)
             }
-
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
@@ -1509,35 +1342,28 @@ fun SeleccionarUbicacionScreen(
 ) {
     var puntoSeleccionado by remember { mutableStateOf<LatLng?>(null) }
 
-    // fillMaxSize() ya se encarga de ocupar toda la pantalla, incluyendo zonas del sistema
     Box(modifier = Modifier.fillMaxSize()) {
         MapaSelector(
             ubicacionInicial = ubicacionInicial,
             onPuntoSeleccionado = { puntoSeleccionado = it }
         )
-
-        // Botón Volver - Ajustado con statusBarsPadding para no chocar con la barra de notificaciones superior
         Button(
             onClick = onBack,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .statusBarsPadding() // <- Evita la barra de notificaciones/notch de arriba
+                .statusBarsPadding()
                 .padding(top = 16.dp, start = 16.dp),
             shape = RoundedCornerShape(20.dp)
         ) {
             Text("Volver")
         }
-
-        // Botón Confirmar - Ajustado para esquivar los botones del sistema de abajo
         Button(
-            onClick = {
-                puntoSeleccionado?.let { onConfirmar(it) }
-            },
+            onClick = { puntoSeleccionado?.let { onConfirmar(it) } },
             enabled = puntoSeleccionado != null,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding() // <- ESTA ES LA CLAVE: Empuja el botón por encima de la barra de navegación
-                .padding(bottom = 16.dp, start = 24.dp, end = 24.dp) // Reducido el padding inferior ya que navigationBarsPadding añade el espacio justo
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp, start = 24.dp, end = 24.dp)
                 .fillMaxWidth()
                 .height(52.dp),
             shape = RoundedCornerShape(12.dp)
@@ -1553,10 +1379,6 @@ fun MapaSelector(
     onPuntoSeleccionado: (LatLng) -> Unit
 ) {
     val context = LocalContext.current
-    val prefs = PreferenceManager(context)
-    val coroutineScope = rememberCoroutineScope()
-    val usuario =
-        prefs.getLoggedUser()
     val mapView = remember { MapView(context) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
@@ -1572,9 +1394,7 @@ fun MapaSelector(
                 else -> {}
             }
         }
-
         lifecycle.addObserver(observer)
-
         onDispose {
             lifecycle.removeObserver(observer)
         }
@@ -1587,7 +1407,6 @@ fun MapaSelector(
                     googleMap.moveCamera(
                         CameraUpdateFactory.newLatLngZoom(ubicacionInicial, 15f)
                     )
-
                     googleMap.setOnMapClickListener { latLng ->
                         googleMap.clear()
                         googleMap.addMarker(
@@ -1620,9 +1439,7 @@ suspend fun obtenerDireccionDesdeCoordenadas(
             latLng.longitude,
             1
         )
-
         val direccion = direcciones?.firstOrNull()
-
         if (direccion != null) {
             val partes = listOfNotNull(
                 direccion.thoroughfare,
@@ -1630,7 +1447,6 @@ suspend fun obtenerDireccionDesdeCoordenadas(
                 direccion.locality,
                 direccion.adminArea
             ).distinct()
-
             partes.joinToString(", ").ifBlank {
                 direccion.getAddressLine(0) ?: "Ubicación seleccionada"
             }

@@ -59,7 +59,6 @@ interface AzureApiService {
         @Part("descripcion") descripcion: RequestBody,
         @Part("contacto") contacto: RequestBody,
         @Part("telefono") telefono: RequestBody,
-        @Part("correo") correo: RequestBody
     ): Response<ApiResponse>
 
     @GET("api/Publicaciones/obtener_perdidos_usuario.php")

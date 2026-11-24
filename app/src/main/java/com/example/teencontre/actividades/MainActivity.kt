@@ -1221,23 +1221,21 @@ fun ProfileScreen(
     val context = LocalContext.current
     val dbHelper = remember { DatabaseHelper(context) }
     val coroutineScope = rememberCoroutineScope()
-
     val usuarioLogueado: BaseUser? = remember { prefs.getLoggedUser() }
     val idUserActual = usuarioLogueado?.id ?: 0
 
     var listaPerdidos by remember { mutableStateOf<List<MascotasPerdidasModel>>(emptyList()) }
     var listaEncontrados by remember { mutableStateOf<List<AvistamientoModel>>(emptyList()) }
     var listaAdopciones by remember { mutableStateOf<List<MascotasAdopcionModel>>(emptyList()) }
-
     var refreshTrigger by remember { mutableIntStateOf(0) }
-    val apiService = RetrofitClient.instance
-    val db = dbHelper.readableDatabase
 
+    val apiService = RetrofitClient.instance
+
+    val db = dbHelper.readableDatabase
     val cursor = db.rawQuery(
         "SELECT * FROM ${DatabaseHelper.TABLE_PERDIDOS}",
         null
     )
-
     if (cursor.moveToFirst()) {
         do {
             Log.d(
@@ -1248,38 +1246,53 @@ fun ProfileScreen(
             )
         } while (cursor.moveToNext())
     }
-
     cursor.close()
 
     LaunchedEffect(refreshTrigger) {
         withContext(Dispatchers.IO) {
             try {
                 val idUser = usuarioLogueado?.id ?: 0
-
                 Log.d("PROBANDO_RED", "Llamando a Perdidos de Azure...")
                 val responsePerdidos = apiService.getPerdidosUsuario(idUser)
                 val perdidosOnline = if (responsePerdidos.isSuccessful) {
                     responsePerdidos.body() ?: emptyList()
-                } else emptyList()
+                } else {
+                    Log.e(
+                        "PROBANDO_RED",
+                        "Error en perdidos: ${responsePerdidos.code()} ${responsePerdidos.errorBody()?.string()}"
+                    )
+                    emptyList()
+                }
+
                 perdidosOnline.forEach {
                     Log.d(
                         "AZURE_DEBUG",
-                        "ID=${it.id}, Usuario=${it.idUsuario}, Nombre=${it.nombreM}, Estado=${it.estado}"
+                        "ID=${it.id}, Usuario=${it.idUsuario}, Nombre=${it.nombreM}, Estado=${it.estado}, FechaEncontrado=${it.fechaEncontrado}"
                     )
                 }
 
                 Log.d("PROBANDO_RED", "Llamando a Avistamientos de Azure...")
-                val responseEncontrados = apiService.getEncontradosUsuario(idUser)
-                val encontradosOnline: List<AvistamientoModel> = if (responseEncontrados.isSuccessful) {
-                    responseEncontrados.body() ?: emptyList()
-                } else emptyList()
+                val responseAvistamientos = apiService.getAvistamientosUsuario(idUser)
+                val encontradosOnline: List<AvistamientoModel> = if (responseAvistamientos.isSuccessful) {
+                    responseAvistamientos.body() ?: emptyList()
+                } else {
+                    Log.e(
+                        "PROBANDO_RED",
+                        "Error en avistamientos: ${responseAvistamientos.code()} ${responseAvistamientos.errorBody()?.string()}"
+                    )
+                    emptyList()
+                }
+                Log.d("AZURE_DEBUG", "Avistamientos recibidos: ${encontradosOnline.size}")
 
                 Log.d("PROBANDO_RED", "Llamando a Adopciones usando obtener_adopciones_usuario.php...")
                 val responseAdopcion = apiService.obtenerAdopcionesPorUsuario(idUser)
                 val adopcionesOnline = if (responseAdopcion.isSuccessful) {
                     responseAdopcion.body() ?: emptyList()
                 } else {
-                    Log.e("PROBANDO_RED", "Error en respuesta de adopciones: ${responseAdopcion.code()}")
+                    Log.e(
+                        "PROBANDO_RED",
+                        "Error en respuesta de adopciones: ${responseAdopcion.code()} ${responseAdopcion.errorBody()?.string()}"
+                    )
                     emptyList()
                 }
 
@@ -1306,20 +1319,18 @@ fun ProfileScreen(
                             put(DatabaseHelper.PERDIDO_ESPECIE, mascota.especie)
                             put(DatabaseHelper.PERDIDO_GENERO, mascota.genero)
                             put(DatabaseHelper.PERDIDO_RAZA, mascota.raza)
-
                             val fotoBytes: ByteArray? = when (val fotoRaw = mascota.foto) {
                                 is ByteArray -> fotoRaw
                                 else -> null
                             }
                             put(DatabaseHelper.PERDIDO_FOTO, fotoBytes)
-
                             put(DatabaseHelper.PERDIDO_FECHA, mascota.fecha)
                             put(DatabaseHelper.PERDIDO_LUGAR, mascota.lugar)
                             put(DatabaseHelper.PERDIDO_DESCRIPCION, mascota.descripcion)
                             put(DatabaseHelper.PERDIDO_CONTACTO, mascota.contacto)
                             put(DatabaseHelper.PERDIDO_TELEFONO, mascota.telefono)
-                            put(DatabaseHelper.PERDIDO_CORREO, mascota.correo)
                             put(DatabaseHelper.PERDIDO_ESTADO, mascota.estado ?: "Perdido")
+                            put(DatabaseHelper.PERDIDO_FECHA_ENCONTRADO, mascota.fechaEncontrado)
                         }
                         dbWritable.insertWithOnConflict(
                             DatabaseHelper.TABLE_PERDIDOS,
@@ -1329,7 +1340,7 @@ fun ProfileScreen(
                         )
                     }
 
-                    // Sincronizar Caché de Avistamientos (addEncontrada)
+                    // Sincronizar Caché de Avistamientos
                     dbWritable.delete(
                         DatabaseHelper.TABLE_ENCONTRADOS,
                         "${DatabaseHelper.ENCONTRADO_USER_ID} = ?",
@@ -1341,19 +1352,16 @@ fun ProfileScreen(
                             put(DatabaseHelper.ENCONTRADO_USER_ID, mascota.idUsuario)
                             put(DatabaseHelper.ENCONTRADO_ESPECIE, mascota.especie)
                             put(DatabaseHelper.ENCONTRADO_GENERO, mascota.genero)
-
                             val fotoBytes: ByteArray? = when (val fotoRaw = mascota.foto) {
                                 is ByteArray -> fotoRaw
                                 else -> null
                             }
                             put(DatabaseHelper.ENCONTRADO_FOTO, fotoBytes)
-
                             put(DatabaseHelper.ENCONTRADO_FECHA, mascota.fecha)
                             put(DatabaseHelper.ENCONTRADO_LUGAR, mascota.lugar)
                             put(DatabaseHelper.ENCONTRADO_DESCRIPCION, mascota.descripcion)
                             put(DatabaseHelper.ENCONTRADO_CONTACTO, mascota.contacto)
                             put(DatabaseHelper.ENCONTRADO_TELEFONO, mascota.telefono)
-                            put(DatabaseHelper.ENCONTRADO_CORREO, mascota.correo)
                         }
                         dbWritable.insertWithOnConflict(
                             DatabaseHelper.TABLE_ENCONTRADOS,
@@ -1381,13 +1389,11 @@ fun ProfileScreen(
                             put(DatabaseHelper.ADOPCION_DESPARASITADO, if (mascota.desparasitado) 1 else 0)
                             put(DatabaseHelper.ADOPCION_TAMANO, mascota.tamano)
                             put(DatabaseHelper.ADOPCION_TEMPERAMENTO, mascota.temperamento)
-
                             val fotoBytes: ByteArray? = when (val fotoRaw = mascota.foto) {
                                 is ByteArray -> fotoRaw
                                 else -> null
                             }
                             put(DatabaseHelper.ADOPCION_FOTO, fotoBytes)
-
                             put(DatabaseHelper.ADOPCION_DESCRIPCION, mascota.descripcion)
                             put(DatabaseHelper.ADOPCION_ORGANIZACION, mascota.nombreOrganizacion)
                             put(DatabaseHelper.ADOPCION_TELEFONO, mascota.telefono)
@@ -1408,7 +1414,6 @@ fun ProfileScreen(
                 } finally {
                     dbWritable.endTransaction()
                 }
-
             } catch (e: Exception) {
                 Log.e("OFFLINE", "Sin internet, cargando datos locales filtrados por usuario", e)
                 val dbOffline = dbHelper.readableDatabase
@@ -1426,6 +1431,13 @@ fun ProfileScreen(
                         } else {
                             "Perdido"
                         }
+                        val fechaEncontradoIdx = cursorP.getColumnIndex(DatabaseHelper.PERDIDO_FECHA_ENCONTRADO)
+                        val fechaEncontradoValor = if (fechaEncontradoIdx >= 0) {
+                            cursorP.getString(fechaEncontradoIdx)
+                        } else {
+                            null
+                        }
+
                         listaP.add(
                             MascotasPerdidasModel(
                                 id = cursorP.getInt(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_ID)),
@@ -1440,8 +1452,8 @@ fun ProfileScreen(
                                 descripcion = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_DESCRIPCION)),
                                 contacto = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_CONTACTO)),
                                 telefono = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_TELEFONO)),
-                                correo = cursorP.getString(cursorP.getColumnIndexOrThrow(DatabaseHelper.PERDIDO_CORREO)),
-                                estado = estadoValor
+                                estado = estadoValor,
+                                fechaEncontrado = fechaEncontradoValor
                             )
                         )
                     } while (cursorP.moveToNext())
@@ -1466,8 +1478,7 @@ fun ProfileScreen(
                                 lugar = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_LUGAR)),
                                 descripcion = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_DESCRIPCION)),
                                 contacto = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_CONTACTO)),
-                                telefono = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_TELEFONO)),
-                                correo = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_CORREO))
+                                telefono = cursorE.getString(cursorE.getColumnIndexOrThrow(DatabaseHelper.ENCONTRADO_TELEFONO))
                             )
                         )
                     } while (cursorE.moveToNext())
@@ -1481,10 +1492,24 @@ fun ProfileScreen(
                 )
                 if (cursorA.moveToFirst()) {
                     do {
+                        val ubicacionIdx = cursorA.getColumnIndex(DatabaseHelper.ADOPCION_UBICACION)
+                        val ubicacionValor = if (ubicacionIdx >= 0) {
+                            cursorA.getString(ubicacionIdx) ?: ""
+                        } else {
+                            ""
+                        }
+                        val nombreIdx = cursorA.getColumnIndex("nombreMascota")
+                        val nombreAdopcionValor = if (nombreIdx >= 0) {
+                            cursorA.getString(nombreIdx) ?: ""
+                        } else {
+                            ""
+                        }
+
                         listaA.add(
                             MascotasAdopcionModel(
                                 id = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ID)),
                                 idUsuario = cursorA.getInt(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_USER_ID)),
+                                nombreMascota = nombreAdopcionValor,
                                 especie = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ESPECIE)),
                                 genero = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_GENERO)),
                                 raza = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_RAZA)),
@@ -1498,7 +1523,8 @@ fun ProfileScreen(
                                 nombreOrganizacion = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ORGANIZACION)),
                                 telefono = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_TELEFONO)),
                                 correo = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_CORREO)),
-                                estado = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ESTADO)) ?: "Adopcion"
+                                estado = cursorA.getString(cursorA.getColumnIndexOrThrow(DatabaseHelper.ADOPCION_ESTADO)) ?: "Adopcion",
+                                ubicacion = ubicacionValor
                             )
                         )
                     } while (cursorA.moveToNext())
@@ -1536,45 +1562,72 @@ fun ProfileScreen(
         ) {
             item {
                 Spacer(modifier = Modifier.height(40.dp))
-
                 when (usuarioLogueado) {
                     is Usuario -> {
-                        Text(text = "Hola, ${usuarioLogueado.nombre}", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                        Text(text = "Teléfono: ${usuarioLogueado.telefono} • Cuenta Usuario", fontSize = 13.sp, color = Color.Gray)
+                        Text(
+                            text = "Hola, ${usuarioLogueado.nombre}",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "Teléfono: ${usuarioLogueado.telefono} • Cuenta Usuario",
+                            fontSize = 13.sp,
+                            color = Color.Gray
+                        )
                     }
                     is Organizacion -> {
-                        Text(text = usuarioLogueado.nombreOrg, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                        Text(text = "RUC: ${usuarioLogueado.ruc} • Verificada: ${if (usuarioLogueado.esVerificada) "Sí" else "No"}", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = usuarioLogueado.nombreOrg,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "RUC: ${usuarioLogueado.ruc} • Verificada: ${if (usuarioLogueado.esVerificada) "Sí" else "No"}",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                     else -> {
-                        Text(text = "Mi perfil", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                        Text(
+                            text = "Mi perfil",
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                 }
-
                 Spacer(modifier = Modifier.height(24.dp))
                 ProfileOptionsCard(
                     esOrganizacion = usuarioLogueado is Organizacion,
                     onNavigate = onNavigate
                 )
                 Spacer(modifier = Modifier.height(32.dp))
-
-                Text(text = "Mis anuncios", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text(
+                    text = "Mis anuncios",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
             if (totalAnuncios > 0) {
                 // 1. RENDER PERDIDOS
                 items(listaPerdidos) { mascota ->
-                    val estadoLabel = if (mascota.estado.equals("Encontrado", ignoreCase = true)) {
-                        "ENCONTRADA"
+                    val esEncontrado = mascota.estado.equals("Encontrado", ignoreCase = true)
+                    val estadoLabel = if (esEncontrado) "ENCONTRADA" else "PERDIDA"
+                    val ubicacionDetalle = if (esEncontrado && !mascota.fechaEncontrado.isNullOrBlank()) {
+                        "${mascota.lugar.ifEmpty { "No especificado" }} • Encontrada: ${mascota.fechaEncontrado}"
                     } else {
-                        "PERDIDA"
+                        mascota.lugar.ifEmpty { "No especificado" }
                     }
 
                     AdItemCard(
                         description = mascota.nombreM.ifEmpty { "Sin nombre" },
                         status = estadoLabel,
-                        location = mascota.lugar.ifEmpty { "No especificado" },
+                        location = ubicacionDetalle,
                         foto = mascota.foto,
                         onEdit = { onNavigate("editar_perdido/${mascota.id}") },
                         onDelete = {
@@ -1583,7 +1636,6 @@ fun ProfileScreen(
                                 try {
                                     Log.d("DELETE_AZURE", "Intentando eliminar mascota con ID: $idMascota")
                                     val response = apiService.eliminarPerdido(EliminarRequest(idMascota))
-
                                     if (response.isSuccessful) {
                                         dbHelper.writableDatabase.delete(
                                             DatabaseHelper.TABLE_PERDIDOS,
@@ -1629,8 +1681,7 @@ fun ProfileScreen(
                                 val idMascota = mascota.id
                                 try {
                                     Log.d("DELETE_AZURE", "Intentando eliminar avistamiento con ID: $idMascota")
-                                    val response = apiService.eliminarEncontrado(idMascota)
-
+                                    val response = apiService.eliminarAvistamiento(idMascota)
                                     if (response.isSuccessful) {
                                         dbHelper.writableDatabase.delete(
                                             DatabaseHelper.TABLE_ENCONTRADOS,
@@ -1683,7 +1734,6 @@ fun ProfileScreen(
                                 try {
                                     Log.d("DELETE_AZURE", "Intentando eliminar adopción con ID: $idMascota")
                                     val response = apiService.eliminarAdopcion(idMascota)
-
                                     if (response.isSuccessful) {
                                         dbHelper.writableDatabase.delete(
                                             DatabaseHelper.TABLE_ADOPCION,
@@ -1850,11 +1900,12 @@ fun AdItemCard(
 
                 Text(
                     text = status.uppercase(),
-                    color = when(status.uppercase()) {
-                        "ADOPTADO" -> Color(0xFF1565C0)
-                        "PERDIDA" -> Color(0xFF7C4DFF)
+                    color = when (status.uppercase()) {
+                        "PERDIDA" -> Color(0xFF674EA7)
+                        "AVISTAMIENTO" -> Color(0xFFEF6C00)
+                        "ADOPCION" -> Color(0xFF0288D1)
                         "ENCONTRADA" -> Color(0xFF4CAF50)
-                        "ADOPCION" -> Color(0xFF2196F3)
+                        "ADOPTADO" -> Color(0xFF1565C0)
                         else -> Color.Gray
                     },
                     fontSize = 12.sp,

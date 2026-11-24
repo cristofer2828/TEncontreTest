@@ -16,15 +16,13 @@ data class AvistamientoModel(
     @SerializedName("Lugar") val lugar: String = "",
     @SerializedName("Descripcion") val descripcion: String = "",
     @SerializedName("Contacto") val contacto: String = "",
-    @SerializedName("Telefono") val telefono: String = "",
-    @SerializedName("Correo") val correo: String = ""
+    @SerializedName("Telefono") val telefono: String = ""
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (javaClass != other?.javaClass) return false
         other as AvistamientoModel
-        if (id != other.id) return false
-        return true
+        return id != 0 && id == other.id
     }
 
     override fun hashCode(): Int {

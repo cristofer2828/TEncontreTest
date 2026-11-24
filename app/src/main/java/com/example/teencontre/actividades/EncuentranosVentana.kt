@@ -59,8 +59,10 @@ private fun resolverCategoriaPublicacion(publicacion: MostrarPublicaciones): Str
     return when {
         tipoUpper in listOf("ADOPCIÓN", "ADOPCION") -> "ADOPCION"
         tipoUpper == "AVISTAMIENTO" -> "AVISTAMIENTO"
-        estadoUpper == "ENCONTRADO" || tipoUpper in listOf("ENCONTRADO", "ENCONTRADA") -> "ENCONTRADO"
-        estadoUpper == "PERDIDO" || tipoUpper in listOf("PERDIDO", "PERDIDA") -> "PERDIDO"
+        estadoUpper == "ENCONTRADO" -> "ENCONTRADO"
+        estadoUpper == "PERDIDO" -> "PERDIDO"
+        tipoUpper in listOf("ENCONTRADO", "ENCONTRADA") -> "ENCONTRADO"
+        tipoUpper in listOf("PERDIDO", "PERDIDA") -> "PERDIDO"
         else -> tipoUpper.ifEmpty { "PUBLICACIÓN" }
     }
 }
@@ -142,6 +144,7 @@ fun EncuentranosScreen(
                 onPublishClick = onPublishClick,
                 onEncuentranosClick = {
                     pantallaActiva = "encuentranos"
+                    publicacionesViewModel.cargarPublicaciones()
                     onNavigate("encuentranos")
                 },
                 onMapaClick = {

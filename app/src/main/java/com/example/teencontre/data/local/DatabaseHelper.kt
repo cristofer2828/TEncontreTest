@@ -8,12 +8,16 @@ import android.database.sqlite.SQLiteOpenHelper
 import com.example.teencontre.data.model.AvistamientoModel
 import com.example.teencontre.data.model.MascotasAdopcionModel
 import com.example.teencontre.data.model.MascotasPerdidasModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
     companion object {
         private const val DATABASE_NAME = "teencontre_app.db"
-        private const val DATABASE_VERSION = 9
+        private const val DATABASE_VERSION = 10
 
         // ---- TABLA PERDIDOS ----
         const val TABLE_PERDIDOS = "addPerdido"
@@ -29,8 +33,8 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         const val PERDIDO_DESCRIPCION = "descripcion"
         const val PERDIDO_CONTACTO = "contacto"
         const val PERDIDO_TELEFONO = "telefono"
-        const val PERDIDO_CORREO = "correo"
         const val PERDIDO_ESTADO = "estado"
+        const val PERDIDO_FECHA_ENCONTRADO = "fechaEncontrado"
 
         // ---- TABLA AVISTAMIENTOS ----
         const val TABLE_ENCONTRADOS = "addEncontrada"
@@ -44,7 +48,6 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         const val ENCONTRADO_DESCRIPCION = "descripcion"
         const val ENCONTRADO_CONTACTO = "contacto"
         const val ENCONTRADO_TELEFONO = "telefono"
-        const val ENCONTRADO_CORREO = "correo"
 
         // ---- TABLA ADOPCIONES ----
         const val TABLE_ADOPCION = "addAdopcion"
@@ -67,6 +70,13 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         const val ADOPCION_UBICACION = "ubicacion"
     }
 
+    private fun obtenerTimestampLima(): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).apply {
+            timeZone = TimeZone.getTimeZone("America/Lima")
+        }
+        return sdf.format(Date())
+    }
+
     override fun onCreate(db: SQLiteDatabase?) {
         val createPerdidos = """
             CREATE TABLE $TABLE_PERDIDOS (
@@ -74,8 +84,9 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 $PERDIDO_USER_ID INTEGER,
                 $PERDIDO_NOMBRE TEXT, $PERDIDO_ESPECIE TEXT, $PERDIDO_GENERO TEXT, $PERDIDO_RAZA TEXT,
                 $PERDIDO_FOTO BLOB, $PERDIDO_FECHA TEXT, $PERDIDO_LUGAR TEXT, $PERDIDO_DESCRIPCION TEXT,
-                $PERDIDO_CONTACTO TEXT, $PERDIDO_TELEFONO TEXT, $PERDIDO_CORREO TEXT,
-                $PERDIDO_ESTADO TEXT DEFAULT 'Perdido'
+                $PERDIDO_CONTACTO TEXT, $PERDIDO_TELEFONO TEXT,
+                $PERDIDO_ESTADO TEXT DEFAULT 'Perdido',
+                $PERDIDO_FECHA_ENCONTRADO TEXT
             )
         """.trimIndent()
 
@@ -85,7 +96,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 $ENCONTRADO_USER_ID INTEGER,
                 $ENCONTRADO_ESPECIE TEXT, $ENCONTRADO_GENERO TEXT, $ENCONTRADO_FOTO BLOB,
                 $ENCONTRADO_FECHA TEXT, $ENCONTRADO_LUGAR TEXT, $ENCONTRADO_DESCRIPCION TEXT,
-                $ENCONTRADO_CONTACTO TEXT, $ENCONTRADO_TELEFONO TEXT, $ENCONTRADO_CORREO TEXT
+                $ENCONTRADO_CONTACTO TEXT, $ENCONTRADO_TELEFONO TEXT
             )
         """.trimIndent()
 
@@ -107,10 +118,48 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
     }
 
     override fun onUpgrade(db: SQLiteDatabase?, oldVersion: Int, newVersion: Int) {
-        db?.execSQL("DROP TABLE IF EXISTS $TABLE_PERDIDOS")
-        db?.execSQL("DROP TABLE IF EXISTS $TABLE_ENCONTRADOS")
-        db?.execSQL("DROP TABLE IF EXISTS $TABLE_ADOPCION")
+        if (db == null) return
+
+        // Recrear tablas de Perdidos y Avistamientos sin 'correo' y con 'fechaEncontrado' en Perdidos
+        db.execSQL("DROP TABLE IF EXISTS ${TABLE_PERDIDOS}_old")
+        db.execSQL("ALTER TABLE $TABLE_PERDIDOS RENAME TO ${TABLE_PERDIDOS}_old")
+
+        db.execSQL("DROP TABLE IF EXISTS ${TABLE_ENCONTRADOS}_old")
+        db.execSQL("ALTER TABLE $TABLE_ENCONTRADOS RENAME TO ${TABLE_ENCONTRADOS}_old")
+
+        db.execSQL("DROP TABLE IF EXISTS $TABLE_ADOPCION")
+
         onCreate(db)
+
+        db.execSQL("""
+            INSERT INTO $TABLE_PERDIDOS (
+                $PERDIDO_ID, $PERDIDO_USER_ID, $PERDIDO_NOMBRE, $PERDIDO_ESPECIE,
+                $PERDIDO_GENERO, $PERDIDO_RAZA, $PERDIDO_FOTO, $PERDIDO_FECHA,
+                $PERDIDO_LUGAR, $PERDIDO_DESCRIPCION, $PERDIDO_CONTACTO, $PERDIDO_TELEFONO,
+                $PERDIDO_ESTADO
+            )
+            SELECT
+                $PERDIDO_ID, $PERDIDO_USER_ID, $PERDIDO_NOMBRE, $PERDIDO_ESPECIE,
+                $PERDIDO_GENERO, $PERDIDO_RAZA, $PERDIDO_FOTO, $PERDIDO_FECHA,
+                $PERDIDO_LUGAR, $PERDIDO_DESCRIPCION, $PERDIDO_CONTACTO, $PERDIDO_TELEFONO,
+                COALESCE($PERDIDO_ESTADO, 'Perdido')
+            FROM ${TABLE_PERDIDOS}_old
+        """.trimIndent())
+        db.execSQL("DROP TABLE IF EXISTS ${TABLE_PERDIDOS}_old")
+
+        db.execSQL("""
+            INSERT INTO $TABLE_ENCONTRADOS (
+                $ENCONTRADO_ID, $ENCONTRADO_USER_ID, $ENCONTRADO_ESPECIE, $ENCONTRADO_GENERO,
+                $ENCONTRADO_FOTO, $ENCONTRADO_FECHA, $ENCONTRADO_LUGAR, $ENCONTRADO_DESCRIPCION,
+                $ENCONTRADO_CONTACTO, $ENCONTRADO_TELEFONO
+            )
+            SELECT
+                $ENCONTRADO_ID, $ENCONTRADO_USER_ID, $ENCONTRADO_ESPECIE, $ENCONTRADO_GENERO,
+                $ENCONTRADO_FOTO, $ENCONTRADO_FECHA, $ENCONTRADO_LUGAR, $ENCONTRADO_DESCRIPCION,
+                $ENCONTRADO_CONTACTO, $ENCONTRADO_TELEFONO
+            FROM ${TABLE_ENCONTRADOS}_old
+        """.trimIndent())
+        db.execSQL("DROP TABLE IF EXISTS ${TABLE_ENCONTRADOS}_old")
     }
 
     // ============================================================================
@@ -119,6 +168,13 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
     fun insertPerdido(p: MascotasPerdidasModel): Long {
         val db = this.writableDatabase
+        val estadoFinal = p.estado ?: "Perdido"
+        val fechaEncontradoFinal = if (estadoFinal.equals("Encontrado", ignoreCase = true)) {
+            p.fechaEncontrado ?: obtenerTimestampLima()
+        } else {
+            null
+        }
+
         val values = ContentValues().apply {
             put(PERDIDO_USER_ID, p.idUsuario)
             put(PERDIDO_NOMBRE, p.nombreM)
@@ -131,8 +187,8 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(PERDIDO_DESCRIPCION, p.descripcion)
             put(PERDIDO_CONTACTO, p.contacto)
             put(PERDIDO_TELEFONO, p.telefono)
-            put(PERDIDO_CORREO, p.correo)
-            put(PERDIDO_ESTADO, p.estado ?: "Perdido")
+            put(PERDIDO_ESTADO, estadoFinal)
+            put(PERDIDO_FECHA_ENCONTRADO, fechaEncontradoFinal)
         }
         return db.insert(TABLE_PERDIDOS, null, values)
     }
@@ -143,6 +199,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         val cursor: Cursor = db.rawQuery("SELECT * FROM $TABLE_PERDIDOS", null)
         if (cursor.moveToFirst()) {
             do {
+                val fechaEncontradoIdx = cursor.getColumnIndex(PERDIDO_FECHA_ENCONTRADO)
                 val modelo = MascotasPerdidasModel(
                     id = cursor.getInt(cursor.getColumnIndexOrThrow(PERDIDO_ID)),
                     idUsuario = cursor.getInt(cursor.getColumnIndexOrThrow(PERDIDO_USER_ID)),
@@ -156,8 +213,8 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                     descripcion = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_DESCRIPCION)),
                     contacto = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_CONTACTO)),
                     telefono = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_TELEFONO)),
-                    correo = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_CORREO)),
-                    estado = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_ESTADO)) ?: "Perdido"
+                    estado = cursor.getString(cursor.getColumnIndexOrThrow(PERDIDO_ESTADO)) ?: "Perdido",
+                    fechaEncontrado = if (fechaEncontradoIdx >= 0) cursor.getString(fechaEncontradoIdx) else null
                 )
                 lista.add(modelo)
             } while (cursor.moveToNext())
@@ -168,6 +225,13 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
     fun updatePerdido(p: MascotasPerdidasModel): Int {
         val db = this.writableDatabase
+        val estadoFinal = p.estado ?: "Perdido"
+        val fechaEncontradoFinal = if (estadoFinal.equals("Encontrado", ignoreCase = true)) {
+            p.fechaEncontrado ?: obtenerTimestampLima()
+        } else {
+            null
+        }
+
         val values = ContentValues().apply {
             put(PERDIDO_USER_ID, p.idUsuario)
             put(PERDIDO_NOMBRE, p.nombreM)
@@ -180,16 +244,18 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(PERDIDO_DESCRIPCION, p.descripcion)
             put(PERDIDO_CONTACTO, p.contacto)
             put(PERDIDO_TELEFONO, p.telefono)
-            put(PERDIDO_CORREO, p.correo)
-            put(PERDIDO_ESTADO, p.estado ?: "Perdido")
+            put(PERDIDO_ESTADO, estadoFinal)
+            put(PERDIDO_FECHA_ENCONTRADO, fechaEncontradoFinal)
         }
         return db.update(TABLE_PERDIDOS, values, "$PERDIDO_ID = ?", arrayOf(p.id.toString()))
     }
 
     fun updateEstadoPerdido(id: Int, nuevoEstado: String): Int {
         val db = this.writableDatabase
+        val esEncontrado = nuevoEstado.equals("Encontrado", ignoreCase = true)
         val values = ContentValues().apply {
             put(PERDIDO_ESTADO, nuevoEstado)
+            put(PERDIDO_FECHA_ENCONTRADO, if (esEncontrado) obtenerTimestampLima() else null)
         }
         return db.update(TABLE_PERDIDOS, values, "$PERDIDO_ID = ?", arrayOf(id.toString()))
     }
@@ -215,7 +281,6 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(ENCONTRADO_DESCRIPCION, e.descripcion)
             put(ENCONTRADO_CONTACTO, e.contacto)
             put(ENCONTRADO_TELEFONO, e.telefono)
-            put(ENCONTRADO_CORREO, e.correo)
         }
         return db.insert(TABLE_ENCONTRADOS, null, values)
     }
@@ -236,8 +301,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                     lugar = cursor.getString(cursor.getColumnIndexOrThrow(ENCONTRADO_LUGAR)),
                     descripcion = cursor.getString(cursor.getColumnIndexOrThrow(ENCONTRADO_DESCRIPCION)),
                     contacto = cursor.getString(cursor.getColumnIndexOrThrow(ENCONTRADO_CONTACTO)),
-                    telefono = cursor.getString(cursor.getColumnIndexOrThrow(ENCONTRADO_TELEFONO)),
-                    correo = cursor.getString(cursor.getColumnIndexOrThrow(ENCONTRADO_CORREO))
+                    telefono = cursor.getString(cursor.getColumnIndexOrThrow(ENCONTRADO_TELEFONO))
                 )
                 lista.add(modelo)
             } while (cursor.moveToNext())
@@ -258,7 +322,6 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             put(ENCONTRADO_DESCRIPCION, e.descripcion)
             put(ENCONTRADO_CONTACTO, e.contacto)
             put(ENCONTRADO_TELEFONO, e.telefono)
-            put(ENCONTRADO_CORREO, e.correo)
         }
         return db.update(TABLE_ENCONTRADOS, values, "$ENCONTRADO_ID = ?", arrayOf(e.id.toString()))
     }

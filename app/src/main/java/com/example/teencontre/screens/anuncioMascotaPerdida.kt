@@ -496,6 +496,12 @@ fun PasoMascota(
     onType: (String) -> Unit,
     onGen: (String) -> Unit
 ) {
+    LaunchedEffect(Unit) {
+        if (type != "Perro") {
+            onType("Perro")
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -503,7 +509,7 @@ fun PasoMascota(
             .padding(bottom = 16.dp)
     ) {
         Text("¿Qué mascota es?", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onBackground)
-        Text("Por favor, indique el tipo y sexo de su mascota", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        Text("Por favor,indique el nombre y sexo de su mascota", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         Spacer(Modifier.height(24.dp))
         Text("Nombre de la mascota", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onBackground)
         OutlinedTextField(
@@ -518,8 +524,6 @@ fun PasoMascota(
                 unfocusedTextColor = MaterialTheme.colorScheme.onBackground
             )
         )
-        Spacer(Modifier.height(12.dp))
-        SelectorDoble("Mascota", "Perro" to "Gato", type, onType)
         Spacer(Modifier.height(12.dp))
         SelectorDoble("Género", "Hembra" to "Macho", gen, onGen)
         Spacer(Modifier.height(12.dp))
@@ -538,6 +542,7 @@ fun PasoMascota(
         )
     }
 }
+
 
 @Composable
 fun SelectorDoble(label: String, opciones: Pair<String, String>, seleccionado: String, onSelect: (String) -> Unit) {

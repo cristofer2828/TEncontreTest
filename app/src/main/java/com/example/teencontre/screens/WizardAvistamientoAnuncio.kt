@@ -369,6 +369,12 @@ fun PasoMascotaAvistada(
     onType: (String) -> Unit,
     onGen: (String) -> Unit
 ) {
+    LaunchedEffect(Unit) {
+        if (type != "Perro") {
+            onType("Perro")
+        }
+    }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = "¿Qué mascota avistaste?",
@@ -377,13 +383,11 @@ fun PasoMascotaAvistada(
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            text = "Por favor, indique el tipo y sexo aproximado de la mascota",
+            text = "Por favor,indique sexo y raza de la mascota",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp
         )
         Spacer(Modifier.height(24.dp))
-        SelectorDobleAvistamiento("Mascota", "Perro" to "Gato", type, onType)
-        Spacer(Modifier.height(16.dp))
         SelectorDobleAvistamiento("Género", "Hembra" to "Macho", gen, onGen)
         Spacer(Modifier.height(16.dp))
         Text(
@@ -397,7 +401,7 @@ fun PasoMascotaAvistada(
             onValueChange = onRaza,
             placeholder = {
                 Text(
-                    text = "Ej: Cruzado, Pitbull, Siamés...",
+                    text = "Ej: Cruzado, Pitbull...",
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                 )
             },
@@ -413,6 +417,7 @@ fun PasoMascotaAvistada(
         )
     }
 }
+
 
 @Composable
 fun SelectorDobleAvistamiento(

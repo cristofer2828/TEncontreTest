@@ -49,3 +49,6 @@ Evaluado mediante casos simulados controlados ($n = 20$ participantes, diseño $
 1. Clona este repositorio en tu equipo local:
    ```bash
    git clone [https://github.com/cristofer2828/TEncontreTest.git](https://github.com/cristofer2828/TEncontreTest.git)
+2.Aqui encontraras el Apk gratuito de nuestra aplicación 
+   ```bash
+   https://cosmic-malasada-cd2458.netlify.app/

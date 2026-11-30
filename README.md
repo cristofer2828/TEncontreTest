@@ -2,7 +2,7 @@
 
 **TEncontre!** es una aplicación móvil nativa para Android con mapas de ubicación interactivos y reportes estructurados de avistamiento, diseñada para centralizar alertas y reducir el tiempo de búsqueda y localización de **perros domésticos extraviados.
 
-![Banner TEncontre](assets/banner.jpg)
+![Banner TEncontre](assets/banner.png)
 
 ## Desarrollado para la Universidad Privada del Norte (UPN) — Tesis de Ingeniería de Sistemas Computacionales (2026)
 
